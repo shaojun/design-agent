@@ -154,8 +154,8 @@ class HarnessExecutor(AgentExecutor):
 
 ## 3. 议题 A：本仓库的 A2A 运行方式
 
-A2A 是 `design-agent serve` 的可选入口，复用现有 `build_local_runtime`、sandbox、模型、工具和文件交付。
-默认不启用；设置 `DESIGN_AGENT_A2A_URL` 后增加：
+`design-agent serve` 同时提供 HTTP API 和 A2A，共用监听地址、runtime、sandbox 和文件交付。
+本地调试直接访问同一个端口；对外部署时可用 `DESIGN_AGENT_A2A_URL` 覆盖 Card 公布的 origin。
 
 | 地址 / 操作 | 行为 |
 | --- | --- |
@@ -167,11 +167,10 @@ A2A 是 `design-agent serve` 的可选入口，复用现有 `build_local_runtime
 | `CancelTask` | 返回 task-not-cancelable，确保后台渲染不会被虚假报告为已取消 |
 | Push notification 配置 | 不支持，Card 声明为 false；包含 push 配置的发送请求会被拒绝 |
 
-请求要求 `A2A-Version: 1.0`。默认 `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true`，
-A2A 调用与结果文件下载不需要 token，Card 不声明 Bearer 鉴权。
-设置为 `false` 后，才要求 `Authorization: Bearer <agent caller token>`，
-并且必须配置非空的 `DESIGN_AGENT_ACCESS_TOKEN_CALLERS`，否则服务拒绝启动。
-此映射也用于普通 HTTP API；它不是 Nacos 或模型供应商的凭证。升级旧配置时，
+请求要求 `A2A-Version: 1.0`。默认使用 `Authorization: Bearer <agent caller token>`。
+`DESIGN_AGENT_ACCESS_TOKEN_CALLERS` 为空时，服务仍可启动并返回健康状态和 Card，受保护的请求返回 401。
+如需匿名 A2A，同时设置 `DESIGN_AGENT_A2A_URL` 和 `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true`。
+普通 HTTP API 使用同一套调用方 token。这些 token 独立于 Nacos 和模型供应商的凭证。升级旧配置时，
 将 `.env` / `.env.a2a` / 进程环境中的旧键 `DESIGN_AGENT_API_TOKENS` 改名为
 `DESIGN_AGENT_ACCESS_TOKEN_CALLERS`，保留原值；旧键不再读取。
 这里的 1.0 方法名是 `SendMessage`，不同于旧版 0.3 示例的 `message/send`；本入口不启用 0.3 兼容模式。
@@ -202,12 +201,12 @@ DESIGN_AGENT_API_HOST=127.0.0.1
 DESIGN_AGENT_API_PORT=8080
 DESIGN_AGENT_ACCESS_TOKEN_CALLERS=<random-token-A>:application-A,<random-token-B>:application-B
 DESIGN_AGENT_A2A_URL=https://agent.example.com
-DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true
+DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=false
 DESIGN_AGENT_A2A_NAME=design-agent
 DESIGN_AGENT_A2A_VERSION=1.0.0
 ```
 
-匿名模式可省略上面的 `DESIGN_AGENT_ACCESS_TOKEN_CALLERS`。此设置仅放开 A2A 与其结果文件，
+按上面配置 origin 并设置 `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true` 后，可省略调用方 token 映射。匿名访问适用于 A2A 与其结果文件，
 普通 `/threads` 消息、附件和更新接口仍要求 token。
 若部署脚本同时加载 `.env` 和 `.env.a2a`，后者同名配置覆盖前者；修改后重启服务。
 从认证切换到匿名不会公开此前属于其他 caller 的任务；切回认证后匿名任务也不会转移给认证 caller。
@@ -266,8 +265,8 @@ curl -fsS https://agent.example.com/.well-known/agent-card.json
 注册循环等本地 API 真正开始服务后再发布；网络中断时 agent 保持服务并退避重试，
 凭证错误时也不会停止已有设计任务。正常退出撤销自己的动态端点，不删除 Agent 定义。
 
-如 Slack/飞书已在运行，可启动另一个 `serve` 进程，使用相同核心代码和单独的 workspace/state，
-避免两个进程使用同一个 SQLite 文件。两种入口不会自动共享用户会话。
+`serve` 会启动凭证齐全的 Slack 和飞书 Bot。迁移已有部署时，先停掉同一 Bot 的独立消费者。
+各入口的用户会话独立。
 更新依赖前保留运行版本；更新进程必须安排在任务空闲时。
 
 ## 4. 议题 B：Nacos 账号与 Agent 定义
@@ -457,8 +456,7 @@ uv run python scripts/arc-a2a-test-client/app.py
 ## 9. Card 中的框架与接入渠道说明
 
 Card 的 `skills` 描述交付能力，输入/输出模式描述本 A2A 接口接受的内容。
-本项目 Card 的描述注明基于 LangChain Deep Agents，同时说明 HTTP API、Slack、飞书是
-可选的独立 surface，不代表当前实例已全部启用。`supportedInterfaces` 只列 A2A 协议入口，
+本项目 Card 的描述注明基于 LangChain Deep Agents，并列出 HTTP API 和可配置的 Slack、飞书入口。`supportedInterfaces` 只列 A2A 协议入口，
 不能将普通 HTTP API、飞书或 Slack 地址填进去。
 
 可用 `DESIGN_AGENT_A2A_DOCUMENTATION_URL=https://…` 指向公开的实例接入说明，记录实际启用渠道、

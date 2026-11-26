@@ -237,6 +237,7 @@ def build_local_runtime(
     surface: str = "cli",
     delivery: DeliveryAdapter | None = None,
     surface_middleware: tuple[Any, ...] = (),
+    owns_thread: Callable[[str], bool] = lambda _: True,
 ) -> LocalRuntime:
     """Select the sandbox, assemble the components, compile the graph and wire the waker.
 
@@ -254,8 +255,10 @@ def build_local_runtime(
         await holder[0].wake_turn(thread_id, message, started)
 
     store = store if store is not None else InMemoryStore()
-    waker = InProcessWaker(run_turn, store=store)
-    services = BackgroundServices(waker=waker, capture_target=waker.capture)
+    waker = InProcessWaker(run_turn, store=store, owns_thread=owns_thread)
+    services = BackgroundServices(
+        waker=waker, capture_target=waker.capture, owns_thread=owns_thread
+    )
     profile = local_profile(
         project_root,
         chosen,

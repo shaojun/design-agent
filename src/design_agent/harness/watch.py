@@ -1312,6 +1312,7 @@ class WatchLedger:
         store: Any,
         *,
         on_found: OnFoundWatch | None = None,
+        owns_thread: Callable[[str], bool] = lambda _: True,
         bus: ev.EventBus | None = None,
         now: float | None = None,
     ) -> int:
@@ -1321,6 +1322,8 @@ class WatchLedger:
         found = 0
         for item in await store.asearch(WATCH_LEDGER, limit=200):
             value = dict(item.value or {})
+            if not owns_thread(str(value.get("thread_id") or "")):
+                continue
             if value.get("reported_at") is not None:
                 if now - float(value["reported_at"]) > self._resumable:
                     await store.adelete(WATCH_LEDGER, item.key)

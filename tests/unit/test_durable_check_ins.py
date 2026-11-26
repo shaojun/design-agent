@@ -53,3 +53,20 @@ async def test_a_cancelled_check_in_is_forgotten() -> None:
     )
     await waker.cancel(schedule_id)
     assert await store.aget(CHECK_INS, schedule_id) is None and waker.pending() == 0
+
+
+async def test_each_chat_adapter_restores_only_its_own_check_ins() -> None:
+    store = InMemoryStore()
+
+    async def run_turn(_thread: str, _message: str, started: asyncio.Event) -> None:
+        started.set()
+
+    soon = (datetime.now(UTC) + timedelta(minutes=5)).isoformat()
+    await store.aput(CHECK_INS, "api", {"at": soon, "thread_id": "api-thread"})
+    await store.aput(CHECK_INS, "slack", {"at": soon, "thread_id": "slack-T1-C1-1.2"})
+
+    slack = InProcessWaker(run_turn, store=store, owns_thread=lambda t: t.startswith("slack-T1-"))
+    assert await slack.restore() == 1
+    assert slack.pending_threads() == {"slack-T1-C1-1.2"}
+    await slack.cancel("slack")
+    assert await store.aget(CHECK_INS, "api") is not None

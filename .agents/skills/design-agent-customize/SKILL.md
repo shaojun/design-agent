@@ -69,10 +69,10 @@ sibling skill of ours, or send the change upstream.
 
 ## A2A and service discovery
 
-For heterogeneous callers, enable the self-hosted A2A 1.0 surface with `DESIGN_AGENT_A2A_URL`.
-It defaults to anonymous access, including output downloads: clients share the `a2a-anonymous`
-identity. Set `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=false` and configure `DESIGN_AGENT_ACCESS_TOKEN_CALLERS` (`token:caller` pairs) for isolation.
-This inbound mapping also authenticates ordinary HTTP routes; keep it masked in configuration UI.
+The self-hosted HTTP listener always mounts A2A 1.0. Override its advertised origin with
+`DESIGN_AGENT_A2A_URL`. Configure `DESIGN_AGENT_ACCESS_TOKEN_CALLERS` (`token:caller` pairs) for
+authenticated A2A and HTTP calls and mask it in the configuration UI. Set both the advertised origin and
+`DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true` to allow a shared anonymous A2A identity and output downloads.
 When renaming an environment setting, update Settings, envfile generation/masking, doctor, examples,
 clients and deployment files together; migrate loaded .env overrides before restarting an idle service.
 Keep ordinary HTTP thread routes authenticated. Keep the adapter in `surfaces/a2a/`, reuse the shared runtime, and declare only

@@ -34,6 +34,7 @@ class InProcessWaker:
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     #: Where check-ins are kept across restarts (a LangGraph store); None keeps them in memory.
     store: Any | None = None
+    owns_thread: Callable[[str], bool] = lambda _: True
     _seen: set[str] = field(default_factory=set)
     _timers: dict[str, asyncio.Task[None]] = field(default_factory=dict)
     _turns: set[asyncio.Task[None]] = field(default_factory=set)
@@ -105,9 +106,10 @@ class InProcessWaker:
         restored = 0
         for item in await self.store.asearch(CHECK_INS, limit=1000):
             value = item.value
-            if item.key in self._timers or (
-                thread_id is not None and value.get("thread_id") != thread_id
-            ):
+            saved_thread = str(value.get("thread_id") or "")
+            if not self.owns_thread(saved_thread):
+                continue
+            if item.key in self._timers or (thread_id is not None and saved_thread != thread_id):
                 continue
             try:
                 at = datetime.fromisoformat(str(value["at"]))

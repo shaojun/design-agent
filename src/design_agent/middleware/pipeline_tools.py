@@ -94,7 +94,10 @@ class PipelineToolsMiddleware(AgentMiddleware[Any, Any, Any]):
                     record.thread_id, WakeTarget(record.thread_id, channel=record.meta.get("wake"))
                 )
 
-        return len(await pipeline_runner(store).sweep(on_found=wake_here))
+        found = await pipeline_runner(store).sweep(
+            on_found=wake_here, owns_thread=self._background.services.owns_thread
+        )
+        return len(found)
 
     async def _here(
         self, runtime: Any

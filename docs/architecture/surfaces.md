@@ -86,11 +86,11 @@ name as it runs and stays open while background work continues.
 
 ## A2A (self-hosted)
 
-Setting `DESIGN_AGENT_A2A_URL` enables official SDK 1.3.0 routes for A2A 1.0 JSON-RPC and SSE.
-The executor reuses the API runtime. `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS` defaults to `true`:
-all clients share `a2a-anonymous`, including task queries and output file downloads, and the Card
-does not advertise Bearer auth. Set it to `false` with configured API tokens for caller isolation.
-Ordinary HTTP thread routes still require tokens; changing modes does not migrate task ownership.
+The HTTP server always mounts the SDK 1.3.0 routes for A2A 1.0 JSON-RPC and SSE.
+The executor reuses the HTTP API runtime and caller tokens. `DESIGN_AGENT_A2A_URL` overrides the
+origin advertised in the Card and artifact URLs. An explicit origin together with `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true`
+gives anonymous A2A clients a shared caller identity for tasks and output files. Ordinary HTTP
+thread routes always require tokens. Changing auth modes preserves existing task ownership.
 The executor scopes context ids to the caller and persists
 tasks alongside the graph store. A surface middleware sends safe tool lifecycle status messages
 (tool name, step id, outcome and elapsed seconds, without arguments/results) to the active task on

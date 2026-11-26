@@ -63,8 +63,18 @@ def public_base(url: str) -> str:
     return url.rstrip("/")
 
 
+def advertised_base(settings: Settings) -> str:
+    if settings.a2a_url:
+        return public_base(settings.a2a_url)
+    # Advertise loopback when the server binds to a wildcard address.
+    host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(settings.api_host, settings.api_host)  # noqa: S104
+    if ":" in host:
+        host = f"[{host}]"
+    return public_base(f"http://{host}:{settings.api_port}")
+
+
 def agent_card(settings: Settings) -> AgentCard:
-    base = public_base(settings.a2a_url or "")
+    base = advertised_base(settings)
     card = AgentCard(
         name=settings.a2a_name,
         version=settings.a2a_version,
@@ -91,7 +101,7 @@ def agent_card(settings: Settings) -> AgentCard:
             )
         ],
     )
-    if not settings.a2a_allow_anonymous:
+    if not settings.anonymous_a2a_access:
         card.security_schemes["bearer"].http_auth_security_scheme.scheme = "bearer"
         card.security_requirements.add().schemes["bearer"].SetInParent()
     return card
@@ -273,9 +283,7 @@ def install_a2a(app: FastAPI, settings: Settings) -> DefaultRequestHandler:
     card = agent_card(settings)
     app.state.a2a_progress = {}
     store = PersistentTaskStore(app.state)
-    handler = DesignRequestHandler(
-        DesignExecutor(app, public_base(settings.a2a_url or "")), store, card
-    )
+    handler = DesignRequestHandler(DesignExecutor(app, advertised_base(settings)), store, card)
     app.state.a2a_store = store
     app.state.a2a_card = card
     app.routes.extend(create_agent_card_routes(card))
@@ -288,7 +296,7 @@ def install_a2a(app: FastAPI, settings: Settings) -> DefaultRequestHandler:
         if request.url.path.rstrip("/") == "/a2a":
             try:
                 request.state.a2a_caller = (
-                    ANONYMOUS_A2A_CALLER if settings.a2a_allow_anonymous else _caller(request)
+                    ANONYMOUS_A2A_CALLER if settings.anonymous_a2a_access else _caller(request)
                 )
             except HTTPException as error:
                 return JSONResponse(

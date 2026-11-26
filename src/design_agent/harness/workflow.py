@@ -861,6 +861,7 @@ class WorkflowRunner:
         self,
         *,
         on_found: Callable[[RunRecord], Awaitable[None]] | None = None,
+        owns_thread: Callable[[str], bool] = lambda _: True,
         now: float | None = None,
     ) -> list[RunRecord]:
         """Find the runs a restart ended (still `running`, but no process has refreshed them for
@@ -873,6 +874,8 @@ class WorkflowRunner:
         for item in items:
             record = RunRecord.from_value(item.value or {})
             last_seen = record.alive_at
+            if not owns_thread(record.thread_id):
+                continue
             if record.id in self._runs or now - last_seen < STALE_SECONDS:
                 continue
             record.status = "interrupted"

@@ -1,7 +1,7 @@
 # Self-hosting
 
-The same agent, run on a machine you operate: an HTTP API, an optional Slack app, Postgres for
-durability, and Docker for the sandbox computers. Docker Compose starts all of it.
+Docker Compose runs Design Agent with its HTTP API and A2A, optional Slack and Feishu adapters,
+Postgres for durability, and Docker for the sandbox computers.
 
 ## What you need
 
@@ -25,9 +25,8 @@ on `127.0.0.1:8080`. Put your brand pack in `workspace/brand/` and licensed font
 
 `DESIGN_AGENT_ACCESS_TOKEN_CALLERS` is `token:caller,token:caller`. `config generate` writes one random token
 for a caller named `me`; add one per person or service. Show your token with care: it is a
-password. This mapping is shared by the HTTP thread API and A2A when
-`DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=false`. Anonymous A2A ignores supplied tokens and uses a shared
-caller; it does not make ordinary HTTP routes anonymous.
+password. HTTP thread routes and A2A share the mapping by default. With an empty mapping, the
+server still starts and serves health and the Agent Card. Protected requests return 401.
 
 When upgrading, rename the former `DESIGN_AGENT_API_TOKENS` key to
 `DESIGN_AGENT_ACCESS_TOKEN_CALLERS` in every loaded environment file and process environment
@@ -50,27 +49,30 @@ agent chose to wait); use a generous client timeout and poll `updates` for backg
 
 ## A2A and Nacos
 
-For the optional A2A 1.0 endpoint, caller isolation and Nacos 3.3 registration, see
-[A2A and Nacos](a2a-nacos.md). It uses the same runtime. A2A defaults to anonymous access,
-including A2A output files; all anonymous clients share one identity and task space.
-Set `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=false` to require the configured caller tokens.
+A2A 1.0 uses the same listener as the HTTP API. Set `DESIGN_AGENT_A2A_URL` when clients need a
+different origin, for example behind a reverse proxy or when registering with Nacos. Set
+`DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true` together with an explicit `DESIGN_AGENT_A2A_URL` to opt in
+to a shared anonymous A2A identity, including its task space and output files. See [A2A and Nacos](a2a-nacos.md).
 
 ## Slack
 
 Create a Slack app from `config/slack-manifest.example.yaml`, install it, and set
-`SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN` (Socket Mode) in `.env`, then:
+`SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN` (Socket Mode) in `.env`. The next start picks up those
+settings. For signed HTTP delivery, configure `SLACK_TRANSPORT=http` and `SLACK_SIGNING_SECRET`,
+and route `/slack/events` to the Slack listener on `SLACK_HTTP_PORT` (8081 by default).
+With Compose, include the signed HTTP override to publish that listener on loopback.
 
 ```bash
-docker compose -f deploy/self-host/compose.yaml --profile slack up -d --build
+docker compose -f deploy/self-host/compose.yaml -f deploy/self-host/compose.slack-http.yaml up -d --build
 ```
 
-The Slack service shares Postgres and the sandbox with the API. Files people attach reach the
-thread's sandbox under `/workspace/attachments/`; finals are uploaded to the thread.
+When upgrading from separate Compose chat services, run Compose with `--remove-orphans` to
+remove the old Slack and Feishu containers and keep one consumer per bot.
 
 ## Feishu
 
-For a Feishu enterprise bot, see [飞书接入](feishu.md). Run `design-agent feishu` locally or
-enable Compose's `--profile feishu`; it shares the agent, persistence and sandbox implementation.
+Set `FEISHU_APP_ID`, `FEISHU_APP_SECRET` and `FEISHU_TENANT_KEY` in `.env` to start the Feishu
+adapter with the main service. See [飞书接入](feishu.md).
 
 ## Durability and restarts
 
@@ -99,16 +101,10 @@ enable Compose's `--profile feishu`; it shares the agent, persistence and sandbo
 
 `uv sync --extra self-host --extra slack`, set `DATABASE_URL` (or leave it unset for SQLite files
 in `workspace/state/`), build the sandbox image (`uv run design-agent sandbox build`), then run
-`uv run design-agent serve` and, for Slack, `uv run design-agent slack`.
+`uv run design-agent serve`. Install `--extra feishu` as well if configuring a Feishu adapter.
 
-## Local Slack development
+## Local development
 
-`uv run design-agent slack` runs the Slack process in the foreground. Socket Mode holds its
-connection to Slack directly; systemd is optional process supervision, not a Slack dependency.
-Stop it with Ctrl-C. In VS Code, **Design Agent: Slack** launches the same CLI under the debugger
-without a service or `systemctl`; see [.vscode/README.md](../.vscode/README.md).
-
-F5 starts the debug process and Shift+F5 stops it; the checked-in VS Code configuration does not
-install, stop or start a systemd service. Keep one consumer for each Slack App during development;
-a separate development Slack App and working directory avoid interfering with a continuously
-running team agent.
+In VS Code, **Design Agent: Serve** runs the same entry point and its configured adapters.
+Use `design-agent slack` or `design-agent feishu` to debug one adapter by itself. Stop the existing
+consumer for the same app before starting another. See [.vscode/README.md](../.vscode/README.md).

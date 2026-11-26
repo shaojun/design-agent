@@ -68,7 +68,8 @@ need no Slack step; run them after a yes (`--yes` overwrites same-name resources
 2. `docker compose -f deploy/self-host/compose.yaml up -d --build`, then
    `curl -s http://127.0.0.1:8080/health`.
 3. **Slack (optional):** create an app from `config/slack-manifest.example.yaml`, set
-   `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN`, then add `--profile slack` to the compose command.
+   `SLACK_BOT_TOKEN` and `SLACK_APP_TOKEN`, then rerun Compose. The same service starts the
+   configured adapter alongside HTTP and A2A.
 4. **Verify:** `POST /threads/{id}/messages` with `Authorization: Bearer <token>`, then poll
    `GET /threads/{id}/updates` for background work.
 5. **Security:** the API starts sandboxes through the Docker socket, which is root-equivalent. Use a

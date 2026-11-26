@@ -225,14 +225,14 @@ def brand_show() -> None:
 
 @main.command()
 def serve() -> None:
-    """Run the self-hosted HTTP API (DESIGN_AGENT_API_HOST:DESIGN_AGENT_API_PORT)."""
+    """Run HTTP, A2A and any configured chat adapters."""
     import uvicorn
 
     from design_agent.surfaces.api.app import create_app
 
     settings = Settings()
     uvicorn.run(
-        create_app(_root(), settings),
+        create_app(_root(), settings, start_chat=True),
         host=settings.api_host,
         port=settings.api_port,
         log_level="info",
@@ -769,3 +769,7 @@ def test_db() -> None:
     click.echo(
         "db: ok (" + ("Postgres" if settings.database_url else "SQLite in workspace/state") + ")"
     )
+
+
+if __name__ == "__main__":
+    main()

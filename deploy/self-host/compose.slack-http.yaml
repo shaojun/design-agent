@@ -1,0 +1,7 @@
+# Add this file when Slack uses signed HTTP delivery.
+services:
+  api:
+    environment:
+      SLACK_HTTP_PORT: "${SLACK_HTTP_PORT:-8081}"
+    ports:
+      - "127.0.0.1:${SLACK_HTTP_PORT:-8081}:${SLACK_HTTP_PORT:-8081}"

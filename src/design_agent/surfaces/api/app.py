@@ -13,9 +13,9 @@ Not the LangGraph Agent Server protocol; a small surface for your own tools and 
 
 Ordinary thread routes need `Authorization: Bearer <token>`; `DESIGN_AGENT_ACCESS_TOKEN_CALLERS` maps
 tokens to callers (`token:caller,...`). A thread belongs to the caller who started it; another
-caller gets 404 for it, never its contents. With no tokens configured the server refuses to start
-unless anonymous A2A is enabled. A2A defaults to anonymous access, including its delivered files;
-set A2A_ALLOW_ANONYMOUS=false to require caller tokens (see surfaces/a2a/).
+caller gets 404 for it, never its contents. A2A is served on the same listener and also requires a
+caller token by default. Configure an explicit A2A origin and anonymous mode to allow anonymous
+A2A calls and file downloads (see surfaces/a2a/).
 
 Durability comes from `runtime/persistence.py` (Postgres with `DATABASE_URL`). At startup the
 server sweeps what a restart killed and re-arms check-ins; every 15 minutes it sweeps again.
@@ -28,7 +28,7 @@ import hmac
 import logging
 import re
 from collections.abc import AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -41,6 +41,9 @@ from design_agent.config import Settings
 from design_agent.runtime import maintenance
 from design_agent.runtime.local import LocalRuntime, build_local_runtime, final_text
 from design_agent.runtime.persistence import open_persistence, workspace_of
+from design_agent.surfaces.a2a.app import install_a2a
+from design_agent.surfaces.a2a.progress import A2AProgressMiddleware
+from design_agent.surfaces.chat import is_chat_thread, run_chat_adapters
 from design_agent.tools.mcp import load_mcp_tools, servers_for_runtime
 from design_agent.tools.paper import PaperPolicy, admit_paper_tools
 
@@ -105,7 +108,7 @@ async def _owned(request: Request, thread_id: str, caller: str, *, create: bool)
     state: ApiState = request.app.state.api
     item = await state.store.aget(THREADS, thread_id)
     if item is None and create:
-        if thread_id.startswith("a2a-"):
+        if thread_id.startswith("a2a-") or is_chat_thread(thread_id):
             raise HTTPException(status_code=404, detail="no such thread")
         await state.store.aput(THREADS, thread_id, {"owner": caller})
         return
@@ -123,16 +126,12 @@ def create_app(
     settings: Settings | None = None,
     *,
     build: Callable[..., LocalRuntime] = build_local_runtime,
+    start_chat: bool = False,
 ) -> FastAPI:
     settings = settings or Settings()
     tokens = settings.access_token_callers_map()
-    if not tokens and not (settings.a2a_url and settings.a2a_allow_anonymous):
-        raise RuntimeError(
-            "DESIGN_AGENT_ACCESS_TOKEN_CALLERS is empty: the API refuses to serve without callers"
-        )
     if settings.nacos_url and not settings.a2a_url:
         raise ValueError("Nacos registration requires DESIGN_AGENT_A2A_URL")
-    a2a_handler = None
     registry = None
 
     @asynccontextmanager
@@ -150,12 +149,6 @@ def create_app(
             def posted(thread_id: str, text: str) -> None:
                 asyncio.get_running_loop().create_task(holder[0].record_update(thread_id, text))
 
-            surface_middleware: tuple[Any, ...] = ()
-            if settings.a2a_url:
-                from design_agent.surfaces.a2a.progress import A2AProgressMiddleware
-
-                surface_middleware = (A2AProgressMiddleware(app.state.a2a_progress),)
-
             runtime = build(
                 settings,
                 project_root,
@@ -164,12 +157,12 @@ def create_app(
                 replies=posted,
                 mcp_servers=servers,
                 mcp_tools=loaded.tools,
-                surface_middleware=surface_middleware,
+                owns_thread=lambda thread: not is_chat_thread(thread),
+                surface_middleware=(A2AProgressMiddleware(app.state.a2a_progress),),
             )
             holder.append(ApiState(runtime=runtime, store=store, tokens=tokens))
             app.state.api = holder[0]
-            if a2a_handler is not None:
-                await app.state.a2a_store.recover()
+            await app.state.a2a_store.recover()
             await maintenance.start(runtime, store)
             keeper = asyncio.get_running_loop().create_task(
                 maintenance.run(runtime, store), name="maintenance"
@@ -177,12 +170,12 @@ def create_app(
             try:
                 if registry is not None:
                     registry.start()
-                yield
+                async with run_chat_adapters(settings) if start_chat else nullcontext():
+                    yield
             finally:
                 if registry is not None:
                     await registry.aclose()
-                if a2a_handler is not None:
-                    await a2a_handler.aclose()
+                await a2a_handler.aclose()
                 keeper.cancel()
                 await runtime.services.aclose()
                 if runtime.binding.runner is not None:
@@ -252,7 +245,7 @@ def create_app(
 
     def file_caller(thread_id: str, request: Request) -> str:
         # Anonymous access covers A2A output files only, never ordinary HTTP threads.
-        if settings.a2a_url and settings.a2a_allow_anonymous and thread_id.startswith("a2a-"):
+        if settings.anonymous_a2a_access and thread_id.startswith("a2a-"):
             return ANONYMOUS_A2A_CALLER
         return _caller(request)
 
@@ -268,12 +261,9 @@ def create_app(
             raise HTTPException(status_code=404, detail="no such file")
         return FileResponse(path, filename=path.name)
 
-    if settings.a2a_url:
-        from design_agent.surfaces.a2a.app import install_a2a
+    a2a_handler = install_a2a(app, settings)
+    if settings.nacos_url:
+        from design_agent.surfaces.a2a.nacos import NacosRegistry
 
-        a2a_handler = install_a2a(app, settings)
-        if settings.nacos_url:
-            from design_agent.surfaces.a2a.nacos import NacosRegistry
-
-            registry = NacosRegistry(settings, app.state.a2a_card)
+        registry = NacosRegistry(settings, app.state.a2a_card)
     return app

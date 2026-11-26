@@ -13,9 +13,9 @@
 | `sandbox build\|test\|publish\|use SNAPSHOT` | build the local image, run its probe, publish the LangSmith snapshot for MDA, point local runs at a snapshot |
 | `skills verify\|sync-vendor` | vendored HyperFrames, LangSmith and Deep Agents skills against `skills-lock.json`; re-vendor from upstream (`--upstream` for one, `--check-only` to compare pins) |
 | `manifest` | what the workspace stager puts in each sandbox |
-| `serve` | the self-hosted HTTP API ([self-hosting](self-hosting.md)) |
-| `slack` | the self-hosted Slack app |
-| `feishu` | the self-hosted Feishu enterprise bot, using a long connection ([setup](feishu.md)) |
+| `serve` | the self-hosted HTTP API, A2A and configured chat adapters ([self-hosting](self-hosting.md)) |
+| `slack` | the Slack app on its own |
+| `feishu` | the Feishu enterprise bot on its own, using a long connection ([setup](feishu.md)) |
 | `paper-bridge` | serve this machine's Paper Desktop to a remote agent behind a bearer token ([Paper](partners/paper.md)) |
 | `eval list\|run` | the eval set ([evals](evals.md)); `run` spends money and asks first |
 | `test model\|sandbox\|paper\|slack\|feishu\|db` | real connectivity checks; `model` costs a cent or so |

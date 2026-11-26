@@ -461,6 +461,7 @@ async def _worker(
                 mcp_servers=servers,
                 mcp_tools=tools,
                 surface="feishu",
+                owns_thread=lambda thread: thread.startswith(f"feishu:{adapter.tenant}:"),
                 delivery=FeishuFileDelivery(
                     client, adapter.tenant, LocalOutputAdapter(workspace / "out")
                 ),

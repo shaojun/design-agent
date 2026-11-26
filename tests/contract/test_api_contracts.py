@@ -117,11 +117,6 @@ def test_delivered_files_download_for_their_owner_only(tmp_path: Path) -> None:
         assert api.get("/threads/t2/files/..%2F..%2Fsecrets", headers=A).status_code == 404
 
 
-def test_the_api_refuses_to_start_without_callers(tmp_path: Path) -> None:
-    with pytest.raises(RuntimeError, match="DESIGN_AGENT_ACCESS_TOKEN_CALLERS"):
-        create_app(ROOT, Settings(_env_file=None, workspace_root=tmp_path))  # type: ignore[call-arg]
-
-
 def test_attachments_land_in_the_threads_sandbox(tmp_path: Path) -> None:
     with client(tmp_path) as api:
         sent = api.post(

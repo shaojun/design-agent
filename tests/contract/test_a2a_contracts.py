@@ -22,6 +22,7 @@ def client(
     tmp_path: Path,
     *,
     anonymous: bool = False,
+    advertised_url: str | None = "http://testserver",
     tokens: str | None = "token-alice-0123456789:alice,token-bob-0123456789:bob",
 ) -> TestClient:
     settings = Settings(
@@ -29,7 +30,7 @@ def client(
         workspace_root=tmp_path / "ws",
         brand_path=Path("examples/brands/example-studio"),
         access_token_callers=tokens,
-        a2a_url="http://testserver",
+        a2a_url=advertised_url,
         a2a_allow_anonymous=anonymous,
     )  # type: ignore[call-arg]
 
@@ -76,7 +77,6 @@ def task_of(response: dict[str, Any]) -> dict[str, Any]:
 
 @pytest.mark.parametrize("tokens", [None, "token-alice-0123456789:alice"])
 def test_anonymous_messages_tasks_stream_and_files(tmp_path: Path, tokens: str | None) -> None:
-    assert Settings(_env_file=None).a2a_allow_anonymous is True  # type: ignore[call-arg]
     with client(tmp_path, anonymous=True, tokens=tokens) as api:
         card = api.get("/.well-known/agent-card.json").json()
         assert not card.get("securitySchemes")
@@ -109,9 +109,26 @@ def test_anonymous_mode_keeps_previous_authenticated_tasks_private(tmp_path: Pat
         assert api.get(file["url"], headers=A).status_code == 404
 
 
-def test_authenticated_a2a_requires_configured_tokens(tmp_path: Path) -> None:
-    with pytest.raises(RuntimeError, match="DESIGN_AGENT_ACCESS_TOKEN_CALLERS"):
-        client(tmp_path, anonymous=False, tokens=None)
+@pytest.mark.parametrize("anonymous", [False, True])
+def test_builtin_services_without_public_url_or_credentials(
+    tmp_path: Path, anonymous: bool
+) -> None:
+    assert Settings(_env_file=None).a2a_allow_anonymous is False  # type: ignore[call-arg]
+    with client(tmp_path, anonymous=anonymous, tokens=None, advertised_url=None) as api:
+        assert api.get("/health").json()["ok"]
+        card = api.get("/.well-known/agent-card.json").json()
+        assert card["supportedInterfaces"][0]["url"] == "http://127.0.0.1:8080/a2a"
+        assert card["securityRequirements"]
+        assert api.post("/a2a", headers=A).status_code == 401
+        assert api.post("/threads/plain/messages", json={"text": "hello"}).status_code == 401
+
+
+def test_builtin_services_share_authenticated_caller_configuration(tmp_path: Path) -> None:
+    with client(tmp_path, advertised_url=None) as api:
+        assert api.get("/health").json()["ok"]
+        task = task_of(rpc(api, "SendMessage", message("Make the card.")))
+        assert task["status"]["state"] == "TASK_STATE_COMPLETED"
+        assert api.post("/threads/plain/messages", headers=A, json={"text": "hello"}).is_success
 
 
 def test_card_auth_real_graph_files_and_caller_isolation(tmp_path: Path) -> None:

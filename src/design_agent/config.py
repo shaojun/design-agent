@@ -225,15 +225,19 @@ class Settings(BaseSettings):
     slack_transport: SlackTransport = Field(
         default="socket_mode", validation_alias=_alias("SLACK_TRANSPORT")
     )
+    slack_http_port: int = Field(
+        default=8081, ge=1, le=65535, validation_alias=_alias("SLACK_HTTP_PORT")
+    )
+    feishu_workspace_root: Path | None = None
     database_url: SecretStr | None = Field(default=None, validation_alias=_alias("DATABASE_URL"))
     access_token_callers: SecretStr | None = None
     """Inbound token:caller mapping shared by HTTP API and authenticated A2A; never an LLM key."""
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8080, ge=1, le=65535)
 
-    # An explicit reachable base URL enables the self-hosted A2A surface.
+    # Override the default advertised A2A origin for proxies and remote callers.
     a2a_url: str | None = None
-    a2a_allow_anonymous: bool = True
+    a2a_allow_anonymous: bool = False
     a2a_documentation_url: str | None = None
     a2a_name: str = Field(default="design-agent", pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
     a2a_version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$")
@@ -283,6 +287,7 @@ class Settings(BaseSettings):
         "database_url",
         "access_token_callers",
         "a2a_url",
+        "feishu_workspace_root",
         "a2a_documentation_url",
         "nacos_url",
         "nacos_username",
@@ -307,6 +312,11 @@ class Settings(BaseSettings):
 
     def egress_allowlist(self) -> tuple[str, ...]:
         return tuple(h.strip() for h in self.sandbox_egress_allow.split(",") if h.strip())
+
+    @property
+    def anonymous_a2a_access(self) -> bool:
+        # Older API-only installs can carry the former sample's anonymous flag.
+        return self.a2a_allow_anonymous and self.a2a_url is not None
 
     def access_token_callers_map(self) -> dict[str, str]:
         """`token:caller,token:caller` as a lookup. Values stay in memory only."""

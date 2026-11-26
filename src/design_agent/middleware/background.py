@@ -118,6 +118,7 @@ class BackgroundServices:
     on_turn_start: TurnStart | None = None
     #: Other sweeps a restart needs (watches, pipelines), run after the helpers' sweep.
     sweepers: list[Callable[[Any], Awaitable[int]]] = field(default_factory=list)
+    owns_thread: Callable[[str], bool] = lambda _: True
     inbox: Inbox = field(init=False)
     _last_sweep: float = field(default=0.0, init=False)
     _sweeping: asyncio.Task[None] | None = field(default=None, init=False)
@@ -188,7 +189,9 @@ class BackgroundServices:
         async def ignore(_key: str, _value: dict[str, Any]) -> None:
             return None
 
-        found = await ledger.sweep(store, on_task=on_task, on_wakeup=ignore)
+        found = await ledger.sweep(
+            store, on_task=on_task, on_wakeup=ignore, owns_thread=self.owns_thread
+        )
         for sweeper in self.sweepers:
             try:
                 found += await sweeper(store)

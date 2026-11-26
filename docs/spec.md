@@ -806,8 +806,8 @@ same capabilities and produces the same files. Presentation and timing may diffe
 
 ### 15.2 Self-hosted
 
-`docker compose up -d --build` starts the API, Postgres and the sandbox runner; `--profile slack`
-adds the Bolt worker. The API and Slack worker share Postgres. Back up Postgres and the workspace
+`docker compose up -d --build` starts HTTP, A2A, Postgres and the sandbox runner. The server also
+starts Slack and Feishu adapters with complete connection settings. Back up Postgres and the workspace
 volume. MDA's own `--push-to` path targets self-hosted LangSmith, not plain Docker; this profile is the
 LangSmith-free path, following the Paid Media Agent.
 

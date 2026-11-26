@@ -237,6 +237,7 @@ async def serve(project_root: Path, settings: Settings) -> None:
                 mention_required=not settings.slack_trigger_on_all_messages,
             ),
             surface="slack",
+            owns_thread=lambda thread: thread.startswith(f"slack-{identity.team_id}-"),
             delivery=SlackFileDelivery(token, LocalOutputAdapter(workspace / "out")),
         )
         adapter.runtime = runtime

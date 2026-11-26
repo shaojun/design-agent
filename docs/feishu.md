@@ -61,16 +61,13 @@ Tenant Key 可从开发者后台的接收消息事件调试记录中读取 `head
 ## 在当前机器启动
 
 ```bash
-uv sync --extra feishu
+uv sync --extra self-host --extra feishu
 uv run design-agent test feishu
-uv run design-agent feishu
+uv run design-agent serve
 ```
 
-若当前机器已运行 Slack，建议使用独立的状态目录启动飞书，避免两个进程维护同一份任务记录：
-
-```bash
-DESIGN_AGENT_WORKSPACE_ROOT=workspace/feishu uv run design-agent feishu
-```
+`serve` 检测到完整的飞书配置后会启动 Bot。如果已有状态保存在独立目录，用
+`DESIGN_AGENT_FEISHU_WORKSPACE_ROOT` 指向原目录。单独调试 Bot 可运行 `design-agent feishu`。
 
 看到 `long connection established` 才表示已建立连接；`starting long connection` 仅表示
 开始尝试连接。之后在后台的 **事件配置** 页签保存「使用长连接接收事件」。另一个
@@ -79,15 +76,9 @@ DESIGN_AGENT_WORKSPACE_ROOT=workspace/feishu uv run design-agent feishu
 `test feishu` 调用凭证和机器人信息接口，不发送消息、不调用模型；它不能证明事件权限、
 附件权限和回复交付正常。启动主服务后需要用真实会话验证。
 只为同一个飞书应用运行一个消费者进程：官方长连接在多客户端间分发事件，本实现的
-会话串行化由单个进程管理。Slack 服务可以继续独立运行。
+会话串行化由单个进程管理。
 
-Docker Compose 也提供独立的飞书 profile：
-
-```bash
-docker compose -f deploy/self-host/compose.yaml --profile feishu up -d --build
-```
-
-需要同时运行 Slack 时同时指定 `--profile slack --profile feishu`。使用 Compose 前按
+Docker Compose 同样按配置启动飞书和 Slack。使用 Compose 前按
 [自托管指南](self-hosting.md)准备 Postgres、品牌目录、模型密钥和 Docker 权限。
 
 ## 使用与验证
