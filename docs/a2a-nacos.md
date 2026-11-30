@@ -489,5 +489,26 @@ Explorer 按 `stepId` 更新折叠面板中的步骤，保留本次连接观察�
 不公开工具参数、原始结果、异常正文或模型思考内容；未观察到的子 Agent 内部工具不冒充已展示。
 轮询仅得到当前状态，重新订阅也不保证回放断线期间所有事件，不能把该面板当成完整审计日志。
 
+工具进度、回复和终态更新会在已记录模型用量时携带任务级快照
+`status.message.metadata["urn:design-agent:a2a:usage:v1"]`。流式客户端、`GetTask` 和 Explorer
+可读取同一字段。快照包含这次任务发起的主模型和后台模型调用，新的任务即使复用原 `contextId`
+也重新统计。
+
+```json
+{
+  "estimatedUsd": 0.0123,
+  "modelCalls": 4,
+  "unpricedCalls": 1,
+  "inputTokens": 4000,
+  "outputTokens": 400,
+  "cacheReadTokens": 2000,
+  "cacheWriteTokens": 0
+}
+```
+
+`estimatedUsd` 是已定价调用的美元估算小计。`unpricedCalls` 大于零表示金额不完整。
+输入 token 已包含缓存读写，Explorer 用缓存读取量除以总输入量计算缓存命中率。
+媒体和沙箱费用另计。 [费用口径与覆盖范围](models.md#cost-coverage-and-missing-prices)
+
 任务状态使用原有持久存储，但执行仍在单个服务进程内；服务器重启后未完成任务会标记失败，
 不会自动续跑。需要跨重启可靠执行时，还需接入持久任务调度与恢复机制。

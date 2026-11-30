@@ -17,6 +17,7 @@ from langgraph.types import Command
 from design_agent.runtime.profiles import thread_id_from_config
 
 PROGRESS_KEY = "urn:design-agent:a2a:progress:v1"
+USAGE_KEY = "urn:design-agent:a2a:usage:v1"
 ProgressSink = Callable[[dict[str, Any]], Awaitable[None]]
 _LOGGER = logging.getLogger(__name__)
 

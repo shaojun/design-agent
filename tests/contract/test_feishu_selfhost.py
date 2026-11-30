@@ -12,9 +12,11 @@ from typing import Any
 import httpx
 import pytest
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
+from langchain_core.runnables.config import var_child_runnable_config
 from langgraph.store.memory import InMemoryStore
 
 from design_agent.config import Settings
+from design_agent.middleware.meter import publish_usage
 from design_agent.runtime.local import build_local_runtime
 from design_agent.surfaces.feishu.app import (
     FeishuAdapter,
@@ -80,6 +82,7 @@ class FakeFeishu:
     def __init__(self) -> None:
         self.calls: list[httpx.Request] = []
         self.sent: list[dict[str, Any]] = []
+        self.edited: list[dict[str, Any]] = []
         self.transport = httpx.MockTransport(self.respond)
         self.client = FeishuClient("cli_test", "test-secret", transport=self.transport)
 
@@ -101,6 +104,8 @@ class FakeFeishu:
             path.endswith("/reply") or path == "/open-apis/im/v1/messages"
         ):
             self.sent.append({"path": path, **json.loads(request.content)})
+        if request.method == "PATCH":
+            self.edited.append(json.loads(json.loads(request.content)["content"]))
         return httpx.Response(
             200, json={"code": 0, "data": {"message_id": f"om_sent_{len(self.calls)}"}}
         )
@@ -121,7 +126,19 @@ async def test_real_graph_attachments_delivery_retries_and_restart(tmp_path: Pat
     fake = FakeFeishu()
     store = InMemoryStore()
     adapter = FeishuAdapter(fake.client, "cli_test", "tenant", "ou_bot", store=store)
-    model = RespondingChatModel(respond=lead)
+
+    def metered_lead(messages: Sequence[BaseMessage]) -> AIMessage:
+        message = lead(messages)
+        message.response_metadata["model_name"] = "claude-opus-5-5"
+        message.usage_metadata = {
+            "input_tokens": 1000,
+            "output_tokens": 100,
+            "total_tokens": 1100,
+            "input_token_details": {"cache_read": 500},
+        }
+        return message
+
+    model = RespondingChatModel(respond=metered_lead)
     runtime = build_local_runtime(
         Settings(_env_file=None, workspace_root=tmp_path / "ws"),  # type: ignore[call-arg]
         ROOT,
@@ -139,6 +156,11 @@ async def test_real_graph_attachments_delivery_retries_and_restart(tmp_path: Pat
         adapter.dispatch(event())
         await asyncio.gather(*adapter._tasks)
         assert model.call_count == 3
+        cost = fake.edited[-1]["body"]["elements"][-1]["content"]
+        assert "输入 3,000 token" in cost
+        assert "输出 300 token" in cost
+        assert "缓存命中 50%" in cost
+        assert "US$ 0.0123" in cost
         thread = thread_id_for("tenant", "oc_chat", "om_first")
         assert target_of(thread, "tenant") == ("oc_chat", "om_first")
         assert (
@@ -201,6 +223,76 @@ async def test_real_graph_attachments_delivery_retries_and_restart(tmp_path: Pat
         fake.client.close()
 
 
+async def test_background_usage_keeps_updating_its_own_feishu_card(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from design_agent.surfaces.feishu import progress
+
+    monkeypatch.setattr(progress, "MIN_UPDATE_SECONDS", 0.01)
+    fake = FakeFeishu()
+    release = asyncio.Event()
+
+    class Runtime:
+        helper: asyncio.Task[None] | None = None
+
+        async def ask(self, text: str, *, thread_id: str) -> list[AIMessage]:
+            def spend(model: str) -> None:
+                message = reply("answer")
+                message.usage_metadata = {
+                    "input_tokens": 1000,
+                    "output_tokens": 100,
+                    "total_tokens": 1100,
+                }
+                publish_usage(message, role="lead", model=model)
+
+            async def helper() -> None:
+                await release.wait()
+                spend("unpriced-helper")
+
+            token = var_child_runnable_config.set({"configurable": {"thread_id": thread_id}})
+            try:
+                spend("claude-opus-5-5")
+                if text == "first":
+                    self.helper = asyncio.create_task(helper())
+            finally:
+                var_child_runnable_config.reset(token)
+            return [reply("answer")]
+
+        def thread_busy(self, thread_id: str) -> bool:
+            return self.helper is not None and not self.helper.done()
+
+    runtime = Runtime()
+    adapter = FeishuAdapter(
+        fake.client, "cli_test", "tenant", "ou_bot", runtime=runtime, store=InMemoryStore()
+    )  # type: ignore[arg-type]
+
+    async def send(text: str) -> None:
+        payload = event(f"om_{text}", direct=True)
+        payload["event"]["message"].update(message_type="text", content=json.dumps({"text": text}))
+        await asyncio.wait_for(adapter.handle(payload), 3)
+
+    try:
+        await send("first")
+        await send("second")
+        assert runtime.thread_busy("")
+        release.set()
+        await asyncio.wait_for(asyncio.gather(*adapter._tasks), 3)
+        final = [
+            card["body"]["elements"][-1]["content"]
+            for card in fake.edited
+            if card["header"]["title"]["content"].startswith("本轮处理完成")
+        ]
+        assert len(final) == 2
+        assert sum("输入 2,000 token" in line and "1 次未定价" in line for line in final) == 1
+        assert sum("输入 1,000 token" in line and "未定价" not in line for line in final) == 1
+    finally:
+        release.set()
+        await adapter.aclose()
+        if runtime.helper is not None:
+            await runtime.helper
+        fake.client.close()
+
+
 @pytest.mark.parametrize(
     "mutate",
     [
@@ -234,6 +326,9 @@ async def test_unmentioned_group_is_ignored_and_dm_context_is_continuous(
 
     class Runtime:
         threads: list[str] = []
+
+        def thread_busy(self, thread_id: str) -> bool:
+            return False
 
         async def ask(self, text: str, *, thread_id: str) -> list[AIMessage]:
             self.threads.append(thread_id)
@@ -455,6 +550,9 @@ async def test_reaction_failure_does_not_block_message_processing(
     class Runtime:
         called = False
 
+        def thread_busy(self, thread_id: str) -> bool:
+            return False
+
         async def ask(self, *args: Any, **kwargs: Any) -> list[AIMessage]:
             self.called = True
             return [reply("answer")]
@@ -480,6 +578,9 @@ async def test_new_dm_session_survives_restart_and_does_not_wait_for_old_turn() 
 
     class Runtime:
         threads: list[str] = []
+
+        def thread_busy(self, thread_id: str) -> bool:
+            return False
 
         async def ask(self, text: str, *, thread_id: str) -> list[AIMessage]:
             self.threads.append(thread_id)

@@ -192,8 +192,9 @@ Alibaba's current rendered price table omits Qwen3 VL Flash; its estimate uses t
 available in the official page's search index. Confirm that model's current rate in your console.
 Cached reads and writes are estimated separately; inspect the price-table comments for assumptions.
 
-A model missing a price still contributes token counts and an `unpriced_calls` count. CLI totals
-and Slack footers mark its cost incomplete. When a job budget is configured, the lead receives a
+A model missing a price still contributes token counts and an `unpriced_calls` count. CLI totals,
+Slack footers, [Feishu cards](feishu.md#当前边界) and [A2A task metadata](a2a-nacos.md#10-长任务与实时进度)
+report incomplete costs. When a job budget is configured, the lead receives a
 one-time warning that missing prices prevent checking the full spend. The existing budget remains
 a soft notification, not a hard spending limit.
 

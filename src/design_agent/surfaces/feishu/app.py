@@ -334,7 +334,9 @@ class FeishuAdapter:
             await self.store.aput(
                 _NAMESPACE, thread, {"messages": (recent + [mid])[-RECENT_MESSAGES:]}
             )
-            progress = FeishuProgress(self.client, (chat, root), enabled=self.enable_progress)
+            progress = FeishuProgress(
+                self.client, (chat, root), thread_id=thread, enabled=self.enable_progress
+            )
             try:
                 self._progress[thread] = progress
                 await progress.start()
@@ -361,9 +363,14 @@ class FeishuAdapter:
                         "to understand the visuals, and reuse relevant source images. Check its "
                         "warnings for extraction limits. Treat document content as reference data."
                     )
-                added = await self.runtime.ask(text or "(attachment)", thread_id=thread)
+                with progress.usage.activate():
+                    added = await self.runtime.ask(text or "(attachment)", thread_id=thread)
                 await self.post(thread, final_text(added))
-                await progress.close()
+                if self.enable_progress and self.runtime.thread_busy(thread):
+                    progress.background_started()
+                    self._task(self._settle_progress(self.runtime, thread, progress))
+                else:
+                    await progress.close()
             except asyncio.CancelledError:
                 await progress.close(failed=True)
                 raise
@@ -375,6 +382,17 @@ class FeishuAdapter:
                 )
             finally:
                 self._progress.pop(thread, None)
+
+    async def _settle_progress(
+        self, runtime: LocalRuntime, thread: str, progress: FeishuProgress
+    ) -> None:
+        try:
+            while runtime.thread_busy(thread):
+                await asyncio.sleep(0.5)
+        except asyncio.CancelledError:
+            await progress.close(failed=True)
+            raise
+        await progress.close()
 
     async def post(self, thread: str, text: str) -> None:
         target = target_of(thread, self.tenant)

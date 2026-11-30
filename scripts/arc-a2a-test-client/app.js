@@ -32,6 +32,7 @@ let attachments = [],
   nextPage = "",
   events = 0;
 const PROGRESS_KEY = "urn:design-agent:a2a:progress:v1";
+const USAGE_KEY = "urn:design-agent:a2a:usage:v1";
 const interrupted = new Set([
   "TASK_STATE_INPUT_REQUIRED",
   "TASK_STATE_AUTH_REQUIRED",
@@ -724,15 +725,18 @@ function bubble(role) {
   history.hidden = true;
   history.append(summary, steps);
   const timing = el("div", undefined, "hint");
+  const usage = el("div", undefined, "hint");
+  usage.hidden = true;
   const body = el("div", undefined, "body"),
     files = el("div"),
     status = el("div", undefined, "status-label");
-  node.append(timing, history, body, files, status);
+  node.append(timing, usage, history, body, files, status);
   $("chat").append(node);
   scrollChat();
   return {
     node,
     timing,
+    usage,
     history,
     summary,
     steps,
@@ -867,6 +871,22 @@ function recordProgress(turn, status) {
     `执行过程 · ${turn.steps.childElementCount} 项（展开查看）`,
   );
 }
+function recordUsage(turn, status) {
+  const usage = status?.message?.metadata?.[USAGE_KEY];
+  if (!usage || !Number.isFinite(usage.estimatedUsd)) return;
+  const format = (value) => Number(value || 0).toLocaleString("zh-CN");
+  const incomplete = usage.unpricedCalls
+    ? ` · ${format(usage.unpricedCalls)} 次未定价，金额不完整`
+    : "";
+  const cached = usage.inputTokens
+    ? (100 * usage.cacheReadTokens) / usage.inputTokens
+    : 0;
+  text(
+    turn.usage,
+    `模型用量 · 输入 ${format(usage.inputTokens)} / 输出 ${format(usage.outputTokens)} token · 缓存命中 ${cached.toFixed(0)}% · 费用约 US$ ${usage.estimatedUsd.toFixed(4)}${incomplete} · 媒体及沙箱费用另计`,
+  );
+  turn.usage.hidden = false;
+}
 function updateTiming(turn) {
   const end = turn.endedAt || Date.now();
   text(
@@ -913,6 +933,7 @@ function consumeChat(turn, event) {
     for (const artifact of task.artifacts || [])
       turn.artifacts.set(artifact.artifactId, artifact);
     recordProgress(turn, task.status);
+    recordUsage(turn, task.status);
     if (task.status?.message && !task.status.message.metadata?.[PROGRESS_KEY])
       turn.messageParts = task.status.message.parts || [];
     if (terminal.has(task.status?.state)) turn.endedAt = Date.now();
@@ -927,6 +948,7 @@ function consumeChat(turn, event) {
     });
     turn.taskId = update.taskId;
     recordProgress(turn, update.status);
+    recordUsage(turn, update.status);
     if (terminal.has(update.status?.state)) turn.endedAt = Date.now();
     if (
       update.status?.message &&

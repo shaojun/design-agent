@@ -39,8 +39,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from design_agent.config import Settings
+from design_agent.middleware.meter import UsageScope
 from design_agent.runtime.local import final_text
-from design_agent.surfaces.a2a.progress import PROGRESS_KEY
+from design_agent.surfaces.a2a.progress import PROGRESS_KEY, USAGE_KEY
 from design_agent.surfaces.a2a.store import PersistentTaskStore
 
 _LOGGER = logging.getLogger(__name__)
@@ -187,23 +188,44 @@ class DesignExecutor(AgentExecutor):
 
             await state.store.aput(THREADS, thread_id, {"owner": caller})
             await updater.start_work(self._message("Agent started working.", context_id, task_id))
+            usage = UsageScope(thread_id)
+
+            def status_message(text: str) -> Message:
+                message = self._message(text, context_id, task_id)
+                spent = usage.summary()
+                if spent.calls:
+                    message.metadata.update(
+                        {
+                            USAGE_KEY: {
+                                "estimatedUsd": round(spent.usd, 10),
+                                "modelCalls": spent.calls,
+                                "unpricedCalls": spent.unpriced_calls,
+                                "inputTokens": spent.input_tokens,
+                                "outputTokens": spent.output_tokens,
+                                "cacheReadTokens": spent.cache_read,
+                                "cacheWriteTokens": spent.cache_write,
+                            }
+                        }
+                    )
+                return message
 
             async def progress(data: dict[str, Any]) -> None:
                 labels = {"running": "开始", "completed": "完成", "failed": "失败"}
                 text = f"工具 {data['tool']} · {labels[data['state']]} · {data['elapsedSeconds']}s"
-                message = self._message(text, context_id, task_id)
+                message = status_message(text)
                 message.metadata.update({PROGRESS_KEY: data})
                 await updater.update_status(TaskState.TASK_STATE_WORKING, message)
 
             self.app.state.a2a_progress[thread_id] = progress
             try:
                 before = len(await state.store.asearch((*UPDATES, thread_id), limit=10_000))
-                added = await state.runtime.ask(
-                    text, thread_id=thread_id, configurable={"surface": "a2a"}
-                )
+                with usage.activate():
+                    added = await state.runtime.ask(
+                        text, thread_id=thread_id, configurable={"surface": "a2a"}
+                    )
                 reply = final_text(added)
                 if reply:
-                    await updater.start_work(self._message(reply, context_id, task_id))
+                    await updater.start_work(status_message(reply))
                 # A lead can return while its helpers render. Keep the A2A task working.
                 # Read helper replies while they run, rather than collecting only at completion.
                 while True:
@@ -214,7 +236,7 @@ class DesignExecutor(AgentExecutor):
                     )
                     for item in updates[before:]:
                         reply = str(item.value.get("text", "")) or reply
-                        await updater.start_work(self._message(reply, context_id, task_id))
+                        await updater.start_work(status_message(reply))
                     before = len(updates)
                     if not pending:
                         break
@@ -233,19 +255,16 @@ class DesignExecutor(AgentExecutor):
                         ],
                         name=name,
                     )
-                await updater.complete(
-                    self._message(reply or "Turn completed.", context_id, task_id)
-                )
+                await updater.complete(status_message(reply or "Turn completed."))
             except Exception as error:  # noqa: BLE001 - model/tool errors become safe task failures
                 _LOGGER.warning("A2A execution failed: %s", type(error).__name__)
                 await updater.failed(
-                    self._message(
+                    status_message(
                         "Agent execution failed; contact the operator with this task id.",
-                        context_id,
-                        task_id,
                     )
                 )
             finally:
+                usage.close()
                 self.app.state.a2a_progress.pop(thread_id, None)
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:  # noqa: ARG002

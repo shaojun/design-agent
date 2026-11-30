@@ -319,6 +319,42 @@ test("tool progress updates one retained row per step without replacing the fina
   assert.equal(turn.messageParts[0].text, "final answer");
 });
 
+test("task usage is visible without replacing reply or progress", () => {
+  const key = "urn:design-agent:a2a:usage:v1";
+  const turn = { usage: { hidden: true }, messageParts: [{ text: "answer" }] };
+  const context = vm.createContext({
+    USAGE_KEY: key,
+    turn,
+    text: (n, v) => (n.textContent = v),
+    status: {},
+  });
+  vm.runInContext(
+    source.slice(source.indexOf("function recordUsage("), source.indexOf("function updateTiming(")),
+    context,
+  );
+  vm.runInContext("recordUsage(turn, status)", context);
+  assert.equal(turn.usage.hidden, true);
+  context.status = {
+    message: {
+      metadata: {
+        [key]: {
+          estimatedUsd: 0.0123,
+          inputTokens: 4000,
+          outputTokens: 400,
+          cacheReadTokens: 2000,
+          unpricedCalls: 1,
+        },
+      },
+    },
+  };
+  vm.runInContext("recordUsage(turn, status)", context);
+  assert.equal(turn.usage.hidden, false);
+  assert.match(turn.usage.textContent, /4,000 \/ 输出 400 token/);
+  assert.match(turn.usage.textContent, /缓存命中 50%/);
+  assert.match(turn.usage.textContent, /US\$ 0\.0123 · 1 次未定价/);
+  assert.equal(turn.messageParts[0].text, "answer");
+});
+
 test("completed follow-up clears the old task id while preserving the conversation", () => {
   const { $, context } = page();
   context.currentTask = null;

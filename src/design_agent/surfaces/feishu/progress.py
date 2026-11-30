@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from design_agent.middleware.meter import UsageScope
 from design_agent.surfaces.feishu.client import FeishuClient, FeishuError
 from design_agent.surfaces.slack.phrasebook import phrase
 
@@ -17,6 +18,7 @@ _LOGGER = logging.getLogger(__name__)
 MIN_UPDATE_SECONDS = 3.0
 STEPS_PER_GROUP = 25
 MAX_CARD_BYTES = 27_000  # Leave room for the API envelope and later status changes.
+USAGE_RESERVE_BYTES = 512
 
 
 @dataclass
@@ -61,7 +63,12 @@ def duration(seconds: float) -> str:
 
 class FeishuProgress:
     def __init__(
-        self, client: FeishuClient, target: tuple[str, str], *, enabled: bool = True
+        self,
+        client: FeishuClient,
+        target: tuple[str, str],
+        *,
+        thread_id: str = "",
+        enabled: bool = True,
     ) -> None:
         self.client, self.target = client, target
         self.started = time.monotonic()
@@ -76,6 +83,7 @@ class FeishuProgress:
         self._revision = 0
         self.outcome = ""
         self._page_starts = [0]
+        self.usage = UsageScope(thread_id, on_change=self._schedule)
 
     async def start(self) -> None:
         await self._flush()
@@ -91,6 +99,10 @@ class FeishuProgress:
         step.ended, step.failed = time.monotonic(), failed
         if failed:
             step.reason = failure_reason(error)
+        self._schedule()
+
+    def background_started(self) -> None:
+        self.outcome = "会话后台工作进行中"
         self._schedule()
 
     def _schedule(self) -> None:
@@ -125,7 +137,8 @@ class FeishuProgress:
             accepted = end
             while end <= len(self.steps):
                 candidate = self._card(len(self._page_starts) - 1, start, end, reserve=True)
-                if self._wire_size(candidate) > MAX_CARD_BYTES:
+                extra = USAGE_RESERVE_BYTES if len(self._page_starts) == 1 else 0
+                if self._wire_size(candidate) + extra > MAX_CARD_BYTES:
                     break
                 accepted = end
                 if end == len(self.steps):
@@ -197,6 +210,22 @@ class FeishuProgress:
                     ],
                 }
             )
+        if not page and not reserve:
+            usage = self.usage.summary()
+            if usage.calls:
+                cost = f"约 US$ {usage.usd:,.4f}"
+                if usage.unpriced_calls:
+                    cost += f"（{usage.unpriced_calls} 次未定价，金额不完整）"
+                panels.append(
+                    {
+                        "tag": "markdown",
+                        "content": (
+                            f"模型用量 · 输入 {usage.input_tokens:,} token · "
+                            f"输出 {usage.output_tokens:,} token · 缓存命中 {usage.hit_ratio:.0%}\n"
+                            f"模型费用估算 · {cost} · 媒体及沙箱费用另计"
+                        ),
+                    }
+                )
         return {
             "schema": "2.0",
             "config": {"update_multi": True},
@@ -228,6 +257,7 @@ class FeishuProgress:
                 _LOGGER.warning("[feishu] progress card stopped: %s", error)
 
     async def close(self, *, failed: bool = False) -> None:
+        self.usage.close()
         self._closed = True
         if self._pending:
             # Let an in-flight HTTP update finish before the final update.

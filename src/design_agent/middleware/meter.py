@@ -19,7 +19,9 @@ Nothing here changes a request or a response, and a failure to meter is logged, 
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from langchain.agents.middleware import AgentMiddleware, ModelRequest, ModelResponse
@@ -28,12 +30,46 @@ from langgraph.config import get_config
 
 from design_agent.harness import events as ev
 from design_agent.harness.cache import StaggerGate
-from design_agent.harness.meter import CURRENT_TASK_ID, LEAD, Meter, cost_of
+from design_agent.harness.meter import CURRENT_TASK_ID, LEAD, Meter, MeterSummary, cost_of
 
 _LOGGER = logging.getLogger(__name__)
 
 #: The process's meter: every `USAGE` event on the bus, summed per thread and source.
 METER = Meter()
+
+
+class UsageScope:
+    """Meter one request and its child tasks without taking a delta of shared thread totals."""
+
+    def __init__(self, thread_id: str, *, on_change: Callable[[], None] | None = None) -> None:
+        self.thread_id = thread_id
+        self._meter = Meter(bus=None)
+        self._on_change = on_change
+        self._closed = False
+
+    @contextmanager
+    def activate(self) -> Iterator[None]:
+        token = _USAGE_SCOPE.set(self)
+        try:
+            yield
+        finally:
+            _USAGE_SCOPE.reset(token)
+
+    def _record(self, event: ev.Event) -> None:
+        if not self._closed and event.thread_id == self.thread_id:
+            self._meter.record(event)
+            if self._on_change is not None:
+                self._on_change()
+
+    def summary(self) -> MeterSummary:
+        return self._meter.summary(self.thread_id)
+
+    def close(self) -> None:
+        self._closed = True
+        self._on_change = None
+
+
+_USAGE_SCOPE: ContextVar[UsageScope | None] = ContextVar("design_agent_usage_scope", default=None)
 
 
 def _thread_id() -> str:
@@ -111,6 +147,8 @@ def publish_usage(
         data=data,
     )
     bus.publish(event)
+    if scope := _USAGE_SCOPE.get():
+        scope._record(event)
     return event
 
 

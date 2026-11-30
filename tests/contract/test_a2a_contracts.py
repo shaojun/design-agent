@@ -3,19 +3,37 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from langchain_core.messages import AIMessage, BaseMessage
 
 from design_agent.config import Settings
 from design_agent.runtime.local import build_local_runtime
+from design_agent.surfaces.a2a.progress import USAGE_KEY
 from design_agent.surfaces.api.app import create_app
 from design_agent.testing.fakes import folder_binding
 from design_agent.testing.scripted_model import RespondingChatModel, ScriptedChatModel, reply
 from tests.contract.test_api_contracts import ROOT, A, B, lead_turn
+
+
+def metered(message: AIMessage, model: str = "claude-opus-5-5") -> AIMessage:
+    message.response_metadata["model_name"] = model
+    message.usage_metadata = {
+        "input_tokens": 1000,
+        "output_tokens": 100,
+        "total_tokens": 1100,
+        "input_token_details": {"cache_read": 500},
+    }
+    return message
+
+
+def metered_lead(messages: Sequence[BaseMessage]) -> AIMessage:
+    return metered(lead_turn(messages))
 
 
 def client(
@@ -38,8 +56,12 @@ def client(
         return build_local_runtime(
             settings_,
             root,
-            model=RespondingChatModel(respond=lead_turn),
-            role_models={"low": ScriptedChatModel(steps=[lambda _m: reply("Three frames saved.")])},
+            model=RespondingChatModel(respond=metered_lead),
+            role_models={
+                "low": ScriptedChatModel(
+                    steps=[lambda _m: metered(reply("Three frames saved."), "unpriced-helper")]
+                )
+            },
             binding=folder_binding(tmp_path / "sb", ROOT),
             **kwargs,
         )
@@ -182,6 +204,7 @@ def test_stream_and_nonblocking_tasks(tmp_path: Path) -> None:
         assert response.headers["content-type"].startswith("text/event-stream")
         assert "TASK_STATE_WORKING" in response.text
         assert "TASK_STATE_COMPLETED" in response.text
+        assert USAGE_KEY in response.text
         started = task_of(
             rpc(
                 api,
@@ -247,6 +270,22 @@ def test_background_helper_finishes_before_a2a_completion(tmp_path: Path, monkey
             result = task_of(rpc(api, "SendMessage", message("Grab three frames.")))
             assert result["status"]["state"] == "TASK_STATE_COMPLETED"
             assert result["artifacts"][0]["parts"][0]["text"] == "The frame grabs are ready."
+            usage = result["status"]["message"]["metadata"][USAGE_KEY]
+            assert usage == {
+                "estimatedUsd": 0.0123,
+                "modelCalls": 4,
+                "unpricedCalls": 1,
+                "inputTokens": 4000,
+                "outputTokens": 400,
+                "cacheReadTokens": 2000,
+                "cacheWriteTokens": 0,
+            }
+            fetched = rpc(api, "GetTask", {"id": result["id"]})["result"]
+            assert fetched["status"]["message"]["metadata"][USAGE_KEY] == usage
+            next_task = task_of(rpc(api, "SendMessage", message()))
+            next_usage = next_task["status"]["message"]["metadata"][USAGE_KEY]
+            assert next_usage["modelCalls"] == 1 and next_usage["unpricedCalls"] == 0
+            assert next_usage["estimatedUsd"] == 0.0041
     finally:
         REGISTRY.clear()
 
@@ -334,6 +373,7 @@ def test_tool_progress_reaches_task_store_before_execution_finishes(tmp_path: Pa
             assert progress["stepId"]
             assert progress["elapsedSeconds"] >= 0
             assert set(progress) == {"tool", "stepId", "state", "elapsedSeconds"}
+            assert task["status"]["message"]["metadata"][USAGE_KEY]["modelCalls"] >= 1
             assert "error" in rpc(api, "GetTask", {"id": running["id"]}, headers=B)
         finally:
             api.portal.call(gate.set)

@@ -17,7 +17,7 @@
                 "PATH": "${workspaceFolder}/.venv/bin:${env:PATH}",
                 "DESIGN_AGENT_FEISHU_WORKSPACE_ROOT": "workspace/feishu"
             },
-            "console": "integratedTerminal",
+            "console": "internalConsole",
             "justMyCode": true,
             "subProcess": true
         },
