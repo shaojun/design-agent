@@ -160,7 +160,7 @@ async def test_real_graph_attachments_delivery_retries_and_restart(tmp_path: Pat
         assert "输入 3,000 token" in cost
         assert "输出 300 token" in cost
         assert "缓存命中 50%" in cost
-        assert "US$ 0.0123" in cost
+        assert "¥0.0825" in cost
         thread = thread_id_for("tenant", "oc_chat", "om_first")
         assert target_of(thread, "tenant") == ("oc_chat", "om_first")
         assert (

@@ -5,7 +5,15 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field, SecretStr, field_validator
+from pydantic import (
+    AliasChoices,
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    SecretStr,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 RuntimeName = Literal["local", "mda", "self_hosted"]
@@ -17,6 +25,8 @@ CacheTtl = Literal["5m", "1h", "off"]
 DEFAULT_MODEL_SPEC = "anthropic:claude-opus-5-5"
 SAMPLE_BRAND = Path("examples/brands/example-studio")
 DEFAULT_SANDBOX_IMAGE = "design-agent-sandbox:local"
+# CFETS central parity rate for 2026-11-30, CNY per USD.
+DEFAULT_COST_CNY_PER_USD = 6.7080
 
 
 class ModelSpec(BaseModel):
@@ -118,6 +128,7 @@ class Settings(BaseSettings):
     """Comma-separated hosts the sandbox may reach at run time; everything else is denied."""
     max_parallel_builders: int = Field(default=3, ge=1, le=16)
     job_budget_usd: float | None = Field(default=None, gt=0)
+    cost_cny_per_usd: FiniteFloat = Field(default=DEFAULT_COST_CNY_PER_USD, gt=0)
     workspace_root: Path = Path("workspace")
 
     # Brand

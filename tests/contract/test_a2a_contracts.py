@@ -273,6 +273,8 @@ def test_background_helper_finishes_before_a2a_completion(tmp_path: Path, monkey
             usage = result["status"]["message"]["metadata"][USAGE_KEY]
             assert usage == {
                 "estimatedUsd": 0.0123,
+                "estimatedCny": 0.0825084,
+                "cnyPerUsd": 6.708,
                 "modelCalls": 4,
                 "unpricedCalls": 1,
                 "inputTokens": 4000,
@@ -286,6 +288,7 @@ def test_background_helper_finishes_before_a2a_completion(tmp_path: Path, monkey
             next_usage = next_task["status"]["message"]["metadata"][USAGE_KEY]
             assert next_usage["modelCalls"] == 1 and next_usage["unpricedCalls"] == 0
             assert next_usage["estimatedUsd"] == 0.0041
+            assert next_usage["estimatedCny"] == 0.0275028
     finally:
         REGISTRY.clear()
 

@@ -136,9 +136,10 @@ def thread_for(caller: str, context_id: str) -> str:
 
 
 class DesignExecutor(AgentExecutor):
-    def __init__(self, app: FastAPI, base: str) -> None:
+    def __init__(self, app: FastAPI, base: str, *, cost_cny_per_usd: float) -> None:
         self.app = app
         self.base = base
+        self.cost_cny_per_usd = cost_cny_per_usd
         self.locks: dict[str, asyncio.Lock] = {}
 
     async def execute(self, context: RequestContext, event_queue: EventQueue) -> None:
@@ -198,6 +199,8 @@ class DesignExecutor(AgentExecutor):
                         {
                             USAGE_KEY: {
                                 "estimatedUsd": round(spent.usd, 10),
+                                "estimatedCny": round(spent.usd * self.cost_cny_per_usd, 10),
+                                "cnyPerUsd": self.cost_cny_per_usd,
                                 "modelCalls": spent.calls,
                                 "unpricedCalls": spent.unpriced_calls,
                                 "inputTokens": spent.input_tokens,
@@ -302,7 +305,10 @@ def install_a2a(app: FastAPI, settings: Settings) -> DefaultRequestHandler:
     card = agent_card(settings)
     app.state.a2a_progress = {}
     store = PersistentTaskStore(app.state)
-    handler = DesignRequestHandler(DesignExecutor(app, advertised_base(settings)), store, card)
+    executor = DesignExecutor(
+        app, advertised_base(settings), cost_cny_per_usd=settings.cost_cny_per_usd
+    )
+    handler = DesignRequestHandler(executor, store, card)
     app.state.a2a_store = store
     app.state.a2a_card = card
     app.routes.extend(create_agent_card_routes(card))

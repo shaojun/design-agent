@@ -873,7 +873,11 @@ function recordProgress(turn, status) {
 }
 function recordUsage(turn, status) {
   const usage = status?.message?.metadata?.[USAGE_KEY];
-  if (!usage || !Number.isFinite(usage.estimatedUsd)) return;
+  if (!usage) return;
+  const inCny = Number.isFinite(usage.estimatedCny);
+  const amount = inCny ? usage.estimatedCny : usage.estimatedUsd;
+  if (!Number.isFinite(amount)) return;
+  const currency = inCny ? "¥" : "US$ ";
   const format = (value) => Number(value || 0).toLocaleString("zh-CN");
   const incomplete = usage.unpricedCalls
     ? ` · ${format(usage.unpricedCalls)} 次未定价，金额不完整`
@@ -883,7 +887,7 @@ function recordUsage(turn, status) {
     : 0;
   text(
     turn.usage,
-    `模型用量 · 输入 ${format(usage.inputTokens)} / 输出 ${format(usage.outputTokens)} token · 缓存命中 ${cached.toFixed(0)}% · 费用约 US$ ${usage.estimatedUsd.toFixed(4)}${incomplete} · 媒体及沙箱费用另计`,
+    `模型用量 · 输入 ${format(usage.inputTokens)} / 输出 ${format(usage.outputTokens)} token · 缓存命中 ${cached.toFixed(0)}% · 费用约 ${currency}${amount.toFixed(4)}${incomplete} · 媒体及沙箱费用另计`,
   );
   turn.usage.hidden = false;
 }

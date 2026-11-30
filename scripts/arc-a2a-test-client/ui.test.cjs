@@ -352,6 +352,9 @@ test("task usage is visible without replacing reply or progress", () => {
   assert.match(turn.usage.textContent, /4,000 \/ 输出 400 token/);
   assert.match(turn.usage.textContent, /缓存命中 50%/);
   assert.match(turn.usage.textContent, /US\$ 0\.0123 · 1 次未定价/);
+  context.status.message.metadata[key].estimatedCny = 0.0825084;
+  vm.runInContext("recordUsage(turn, status)", context);
+  assert.match(turn.usage.textContent, /¥0\.0825 · 1 次未定价/);
   assert.equal(turn.messageParts[0].text, "answer");
 });
 

@@ -22,7 +22,7 @@ from langchain.agents.middleware.types import ToolCallRequest
 from langchain_core.messages import ToolMessage
 from langgraph.types import Command
 
-from design_agent.config import Settings
+from design_agent.config import DEFAULT_COST_CNY_PER_USD, Settings
 from design_agent.harness import notices
 from design_agent.runtime.local import LocalRuntime, final_text
 from design_agent.runtime.profiles import thread_id_from_config
@@ -225,6 +225,7 @@ class FeishuAdapter:
     tenant: str
     bot: str
     enable_progress: bool = True
+    cost_cny_per_usd: float = DEFAULT_COST_CNY_PER_USD
     runtime: LocalRuntime | None = None
     store: Any = None
     _tasks: set[asyncio.Task[None]] = field(default_factory=set)
@@ -335,7 +336,11 @@ class FeishuAdapter:
                 _NAMESPACE, thread, {"messages": (recent + [mid])[-RECENT_MESSAGES:]}
             )
             progress = FeishuProgress(
-                self.client, (chat, root), thread_id=thread, enabled=self.enable_progress
+                self.client,
+                (chat, root),
+                thread_id=thread,
+                enabled=self.enable_progress,
+                cost_cny_per_usd=self.cost_cny_per_usd,
             )
             try:
                 self._progress[thread] = progress
@@ -463,6 +468,7 @@ async def _worker(
             str(settings.feishu_tenant_key),
             bot,
             enable_progress=settings.enable_progress,
+            cost_cny_per_usd=settings.cost_cny_per_usd,
         )
         servers = servers_for_runtime(project_root, settings, "self_hosted")
         loaded = await load_mcp_tools(servers)

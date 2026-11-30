@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from design_agent.config import DEFAULT_COST_CNY_PER_USD
 from design_agent.middleware.meter import UsageScope
 from design_agent.surfaces.feishu.client import FeishuClient, FeishuError
 from design_agent.surfaces.slack.phrasebook import phrase
@@ -69,6 +70,7 @@ class FeishuProgress:
         *,
         thread_id: str = "",
         enabled: bool = True,
+        cost_cny_per_usd: float = DEFAULT_COST_CNY_PER_USD,
     ) -> None:
         self.client, self.target = client, target
         self.started = time.monotonic()
@@ -84,6 +86,7 @@ class FeishuProgress:
         self.outcome = ""
         self._page_starts = [0]
         self.usage = UsageScope(thread_id, on_change=self._schedule)
+        self.cost_cny_per_usd = cost_cny_per_usd
 
     async def start(self) -> None:
         await self._flush()
@@ -213,7 +216,7 @@ class FeishuProgress:
         if not page and not reserve:
             usage = self.usage.summary()
             if usage.calls:
-                cost = f"约 US$ {usage.usd:,.4f}"
+                cost = f"约 ¥{usage.usd * self.cost_cny_per_usd:,.4f}"
                 if usage.unpriced_calls:
                     cost += f"（{usage.unpriced_calls} 次未定价，金额不完整）"
                 panels.append(

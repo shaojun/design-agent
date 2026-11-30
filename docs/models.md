@@ -198,6 +198,11 @@ report incomplete costs. When a job budget is configured, the lead receives a
 one-time warning that missing prices prevent checking the full spend. The existing budget remains
 a soft notification, not a hard spending limit.
 
+Feishu and A2A display estimated Chinese yuan using `DESIGN_AGENT_COST_CNY_PER_USD`.
+The default is 6.7080 CNY per USD, the 2026-11-30 central parity rate. Operators can change the
+reference rate. Model list prices and budget thresholds are in USD.
+[CFETS reference rates](https://www.chinamoney.com.cn/english/bmkcpr/?tab=2)
+
 Image, voice, effects, music, transcription and sandbox charges are **excluded** from this model
 meter and budget. Alibaba audio sidecars retain provider usage when supplied, but that is not a
 USD charge or a unified media-cost ledger. Model pricing must not be used to claim a media-inclusive

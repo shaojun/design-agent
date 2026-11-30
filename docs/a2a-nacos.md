@@ -497,6 +497,8 @@ Explorer 按 `stepId` 更新折叠面板中的步骤，保留本次连接观察�
 ```json
 {
   "estimatedUsd": 0.0123,
+  "estimatedCny": 0.0825084,
+  "cnyPerUsd": 6.708,
   "modelCalls": 4,
   "unpricedCalls": 1,
   "inputTokens": 4000,
@@ -506,7 +508,8 @@ Explorer 按 `stepId` 更新折叠面板中的步骤，保留本次连接观察�
 }
 ```
 
-`estimatedUsd` 是已定价调用的美元估算小计。`unpricedCalls` 大于零表示金额不完整。
+`estimatedUsd` 是已定价调用的美元估算小计。`estimatedCny` 是按 `cnyPerUsd` 换算的人民币估算，
+Explorer 优先展示人民币。`unpricedCalls` 大于零表示金额不完整。
 输入 token 已包含缓存读写，Explorer 用缓存读取量除以总输入量计算缓存命中率。
 媒体和沙箱费用另计。 [费用口径与覆盖范围](models.md#cost-coverage-and-missing-prices)
 
