@@ -6,6 +6,7 @@
     <title>ARC A2A Test Client</title>
     <link rel="stylesheet" href="/assets/app.css" />
     <script src="/assets/app.js" defer></script>
+    <script src="/assets/customizations.js" defer></script>
   </head>
   <body>
     <header>
@@ -67,6 +68,46 @@
           账号需要目录读取权限。密码只用于本次登录，Nacos
           令牌保存在客户端服务的会话内存；连接过期后请重新登录。
         </p>
+      </section>
+      <section class="panel">
+        <details id="customizations">
+          <summary>Agent 定制配置（本地调试）</summary>
+          <p class="hint">
+            新增、更新或删除后，请重启 Agent 进程使配置生效。
+            由外部系统或运维根据实际部署方式执行，例如直接启动的进程、Docker 容器或 systemctl 服务。
+          </p>
+          <button id="custom-load" type="button" class="secondary">读取配置</button>
+          <p id="custom-status" role="status" aria-live="polite"></p>
+          <div id="custom-fields" hidden>
+            <fieldset>
+              <legend>主 Agent Prompt</legend>
+              <label>指令内容<textarea id="custom-prompt" rows="8"></textarea></label>
+              <div class="actions">
+                <button id="custom-prompt-save" type="button">保存 Prompt</button>
+                <button id="custom-prompt-reset" type="button" class="secondary">清空 Prompt</button>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>Skills</legend>
+              <p class="hint">上传完整 skill ZIP，保留脚本、图片和字体。使用同名 skill 上传新版。</p>
+              <form id="custom-skill-form">
+                <label>技能名<input id="custom-skill-name" required pattern="[a-z0-9]+(-[a-z0-9]+)*" maxlength="64" /></label>
+                <label>Skill ZIP<input id="custom-skill-file" type="file" accept=".zip,application/zip" required /></label>
+                <div class="actions"><button type="submit">上传 Skill</button></div>
+              </form>
+              <ul id="custom-skill-list"></ul>
+            </fieldset>
+            <fieldset>
+              <legend>MCP</legend>
+              <p class="hint">编辑完整的 config/mcp.toml。服务名使用 [servers.&lt;name&gt;]，凭据使用环境变量引用。</p>
+              <label>MCP TOML<textarea id="custom-mcp" rows="8" spellcheck="false"></textarea></label>
+              <div class="actions">
+                <button id="custom-mcp-save" type="button">保存 MCP 配置</button>
+                <button id="custom-mcp-reset" type="button" class="secondary">删除 MCP 配置</button>
+              </div>
+            </fieldset>
+          </div>
+        </details>
       </section>
       <div id="notice" role="alert" hidden></div>
       <div class="workspace">

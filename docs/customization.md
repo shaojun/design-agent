@@ -1,6 +1,53 @@
 # Customization
 
-Everything below is local files: edit them by hand or with your coding agent, then redeploy.
+The self-hosted management API writes the files that the agent normally reads at startup.
+
+## Self-hosted management API
+
+`design-agent serve` exposes the management API at `/admin/customizations`. The agent process
+needs write permission on the files and their parent directories. These routes rely on the
+external management system for access control. When publishing chat or A2A through a proxy,
+limit `/admin/customizations` and its subpaths to the trusted management backend. See
+`/openapi.json` for the request and response schemas.
+
+| Method and path under `/admin/customizations` | Operation |
+| --- | --- |
+| `GET` at the prefix | Read the current files and skill list |
+| `PUT /prompt` | Replace `instructions.md` using JSON `{"text":"…"}` |
+| `DELETE /prompt` | Clear `instructions.md` while keeping the file |
+| `PUT /skills/{name}` | Add or replace `skills/<name>/` using a multipart `file` containing a complete ZIP |
+| `DELETE /skills/{name}` | Remove `skills/<name>/` |
+| `PUT /mcp` | Replace `config/mcp.toml` using JSON `{"text":"…"}` with the full TOML content |
+| `DELETE /mcp` | Remove `config/mcp.toml` |
+
+A ZIP can contain `SKILL.md` at its root or inside one directory named for the skill.
+Use matching `name` and `description` frontmatter. Include scripts, references, images and
+fonts in the same ZIP for self-hosting. Replacing a skill removes files omitted by the new ZIP.
+The API accepts up to 64 MiB compressed and unpacked, and up to 512 ZIP entries. The agent
+discovers skills under `/skills/` and stages them under `/workspace/skills/<name>/`. Vendored
+skills and skills with existing split binary assets are managed through the repository.
+
+Use the [MCP TOML example](../config/mcp.example.toml) for server declarations. Add servers
+with `[servers.<name>]`, set `include_tools` to restrict their tools, and remove a table to
+delete its server. Keep credential values on the host and refer to them via `headers_env`.
+Paper uses its own settings.
+
+Schedule edits while the agent is idle. Skills are written to the live filesystem immediately.
+After adding, updating or deleting content, restart the application and any enabled adapters
+through your external system, using the procedure for your binary, Docker container or systemd
+service. A new thread reads the updated skill catalog.
+Existing threads can retain cached skill metadata in their checkpoints. Back up the files
+before making changes when you need a rollback.
+
+The bundled Compose image copies these files into the container and runs the agent as a
+non-root user. To enable writes in Docker, the deployer needs to provide writable paths for
+the files and directories above. If changes are saved only in the container's writable layer,
+recreating the container from an image discards them. The bundled Compose configuration
+leaves persistence of these paths to the deployer.
+
+The [ARC test client](../scripts/arc-a2a-test-client/README.md) provides a local demo for this
+API. The production management backend can call the same endpoints directly and relay
+them to its browser console through its existing origin.
 
 ## Brand
 
@@ -29,8 +76,8 @@ brand setup, deploy, evals); `skills/` is what the agent itself reads at work.
 - `skills/<name>/SKILL.md` are workflows the agent opens when a job needs them. Add one for a
   format your team makes often (a newsletter header, a conference kit): a one-line "when to use"
   description, steps, sizes, the gates to run, and links to `references/` for depth. Keep the
-  folder to text: MDA syncs it to Context Hub, which takes only UTF-8, so a skill's fonts or
-  images go in `skill-binaries/<name>/` and reach the sandbox beside the skill.
+  folder to text for MDA. Context Hub takes only UTF-8, so for MDA place fonts and images in
+  `skill-binaries/<name>/`. Self-hosted skills can carry binaries in their own folder.
 - Rules come with evidence or are phrased as defaults; brand facts belong in the brand pack, not
   in skills.
 

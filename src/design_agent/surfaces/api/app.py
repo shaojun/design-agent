@@ -43,6 +43,7 @@ from design_agent.runtime.local import LocalRuntime, build_local_runtime, final_
 from design_agent.runtime.persistence import open_persistence, workspace_of
 from design_agent.surfaces.a2a.app import install_a2a
 from design_agent.surfaces.a2a.progress import A2AProgressMiddleware
+from design_agent.surfaces.api.customizations import customization_router
 from design_agent.surfaces.chat import is_chat_thread, run_chat_adapters
 from design_agent.tools.mcp import load_mcp_tools, servers_for_runtime
 from design_agent.tools.paper import PaperPolicy, admit_paper_tools
@@ -182,6 +183,8 @@ def create_app(
                     runtime.binding.runner.stop_all()
 
     app = FastAPI(title="Design Agent", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+    app.include_router(customization_router(project_root))
 
     @app.get("/health")
     async def health(request: Request) -> dict[str, Any]:

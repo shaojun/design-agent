@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import secrets
 import time
 from collections.abc import AsyncIterator
@@ -447,7 +448,16 @@ def safe_error(error: Exception) -> dict[str, Any]:
     }
 
 
-def create_app(saved: dict[str, str] | None = None, *, shared_origin: str | None = None) -> FastAPI:
+def create_app(
+    saved: dict[str, str] | None = None,
+    *,
+    shared_origin: str | None = None,
+    management_origin: str | None = None,
+) -> FastAPI:
+    if management_origin:
+        if shared_origin:
+            raise ValueError("Agent customization is available in the local console only")
+        management_origin = origin(management_origin)
     if shared_origin is not None:
         shared_origin = origin(shared_origin)
         if not shared_origin.startswith("https://") or saved:
@@ -515,11 +525,45 @@ def create_app(saved: dict[str, str] | None = None, *, shared_origin: str | None
 
     @app.get("/assets/{name}")
     async def asset(name: str) -> Response:
-        if name not in {"app.js", "app.css"}:
+        if name not in {"app.js", "app.css", "customizations.js"}:
             raise HTTPException(404)
         return Response(
             Path(__file__).with_name(name).read_text(),
             media_type="text/javascript" if name.endswith("js") else "text/css",
+        )
+
+    @app.get("/api/customizations")
+    @app.api_route("/api/customizations/{path:path}", methods=["PUT", "DELETE"])
+    async def management(request: Request, path: str = "") -> Response:
+        if management_origin is None:
+            raise HTTPException(404, "启动调试控制台时请设置 --management-origin")
+        valid = {
+            "GET": path == "",
+            "PUT": path in {"prompt", "mcp"} or re.fullmatch(r"skills/[a-z0-9-]{1,64}", path),
+            "DELETE": path in {"prompt", "mcp"} or re.fullmatch(r"skills/[a-z0-9-]{1,64}", path),
+        }
+        if not valid[request.method]:
+            raise HTTPException(404)
+        body = bytearray()
+        async for chunk in request.stream():
+            body.extend(chunk)
+            if len(body) > 65 * 1024 * 1024:
+                raise HTTPException(413, "请求体超过 65 MiB")
+        content_type = request.headers.get("content-type")
+        suffix = f"/{path}" if path else ""
+        async with httpx.AsyncClient(timeout=90, trust_env=False) as client:
+            response = await client.request(
+                request.method,
+                f"{management_origin}/admin/customizations{suffix}",
+                content=bytes(body),
+                headers={"Content-Type": content_type} if content_type else None,
+            )
+        try:
+            data = response.json()
+        except ValueError as error:
+            raise HTTPException(502, "目标未返回管理 API 的 JSON 响应") from error
+        return Response(
+            json.dumps(data), status_code=response.status_code, media_type="application/json"
         )
 
     @app.get("/api/config")
@@ -699,6 +743,10 @@ def main() -> None:
         "--shared-origin",
         help="Browser-facing HTTPS origin for team access",
     )
+    parser.add_argument(
+        "--management-origin",
+        help="Target Agent origin for the local customization demo (for example http://127.0.0.1:8080)",
+    )
     parser.add_argument("--bind", default="127.0.0.1", help="Listen address")
     parser.add_argument("--tls-cert", type=Path, help="TLS certificate chain (PEM)")
     parser.add_argument("--tls-key", type=Path, help="TLS private key (PEM)")
@@ -717,7 +765,9 @@ def main() -> None:
         parser.error("A non-loopback bind requires --shared-origin and direct TLS")
     saved = json.loads(args.credentials_file.read_text()) if args.credentials_file else None
     try:
-        app = create_app(saved, shared_origin=args.shared_origin)
+        app = create_app(
+            saved, shared_origin=args.shared_origin, management_origin=args.management_origin
+        )
     except (HTTPException, ValueError) as error:
         parser.error(str(error.detail) if isinstance(error, HTTPException) else str(error))
     uvicorn.run(

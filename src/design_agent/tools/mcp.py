@@ -112,7 +112,11 @@ def declared_servers(project_root: Path) -> list[McpServer]:
     path = project_root / CONFIG
     if not path.is_file():
         return []
-    data = tomllib.loads(path.read_text(encoding="utf-8"))
+    return parse_servers(path.read_text(encoding="utf-8"))
+
+
+def parse_servers(text: str) -> list[McpServer]:
+    data = tomllib.loads(text)
     servers: list[McpServer] = []
     for name, entry in dict(data.get("servers") or {}).items():
         if not SERVER_NAME.fullmatch(name):

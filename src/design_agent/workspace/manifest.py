@@ -36,6 +36,7 @@ BAKED_FONT_SHA256 = frozenset(
         "b24448c43702fac4ee856781d461a0dfba8d8e594b6e8e190234b75fed2c0e01",
     }
 )
+SKILL_TEMP_PREFIX = ".design-agent-upload-"
 SKIPPED_NAMES = frozenset({".DS_Store", "__pycache__", "node_modules", ".git"})
 
 
@@ -139,7 +140,11 @@ def build_manifest(project_root: Path, brand: BrandPack) -> Manifest:
     skills = root / "skills"
     if skills.is_dir():
         for skill in sorted(
-            p for p in skills.iterdir() if p.is_dir() and p.name not in SKIPPED_NAMES
+            p
+            for p in skills.iterdir()
+            if p.is_dir()
+            and p.name not in SKIPPED_NAMES
+            and not p.name.startswith(SKILL_TEMP_PREFIX)
         ):
             for path in _files(root, skill):
                 rel = path.relative_to(skill).as_posix()

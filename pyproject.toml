@@ -31,6 +31,7 @@ dependencies = [
     "httpx>=0.28.1,<1",
     "pydantic>=2.13,<3",
     "pydantic-settings>=2.16,<3",
+    "pyyaml>=6,<7",
     "click>=8.2,<9",
     # LangChain does not validate dict-form JSON schema tool arguments; the host guard does.
     "jsonschema>=4.23,<5",

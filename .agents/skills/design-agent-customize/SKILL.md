@@ -19,6 +19,14 @@ asset after it follows:
 | A self-hosted chat client | `src/design_agent/surfaces/`; reuse the shared runtime and delivery adapter, as in [Feishu](../../../docs/feishu.md) |
 | Which model plays which role, effort, budgets | `.env` settings; [Models](../../../docs/models.md) |
 
+## Self-hosted management API
+
+`design-agent serve` provides a [management API](../../../docs/customization.md#self-hosted-management-api)
+that edits `instructions.md`, `config/mcp.toml` and `skills/<name>/` directly. A self-hosted skill
+ZIP can include scripts and binary assets.
+Schedule edits while the agent is idle. The deployment manager restarts the application and its
+channel adapters after edits. Use a new thread to verify the updated skill catalog.
+
 ## Add a runtime skill
 
 Feishu progress presentation lives in `surfaces/feishu/progress.py`: keep every lead tool call,
