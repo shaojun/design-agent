@@ -28,6 +28,11 @@
 
   function render(data) {
     showStatus(data);
+    find("custom-model-fields").hidden = !data.model;
+    if (data.model) {
+      find("custom-model-id").value = data.model.model;
+      find("custom-model-url").value = data.model.base_url ?? "";
+    }
     find("custom-prompt").value = data.prompt;
     find("custom-prompt-reset").disabled = !data.prompt;
     find("custom-mcp").value = data.mcp;
@@ -76,6 +81,19 @@
   }
 
   find("custom-load").addEventListener("click", () => run());
+  find("custom-model-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const key = find("custom-model-key");
+    run(async () => {
+      const result = await request("/model", "PUT", {
+        model: find("custom-model-id").value.trim(),
+        base_url: find("custom-model-url").value.trim() || null,
+        api_key: key.value,
+      });
+      key.value = "";
+      return result;
+    });
+  });
   find("custom-prompt-save").addEventListener("click", () =>
     run(() => request("/prompt", "PUT", { text: find("custom-prompt").value })));
   find("custom-prompt-reset").addEventListener("click", () => {

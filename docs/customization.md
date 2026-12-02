@@ -19,6 +19,29 @@ limit `/admin/customizations` and its subpaths to the trusted management backend
 | `DELETE /skills/{name}` | Remove `skills/<name>/` |
 | `PUT /mcp` | Replace `config/mcp.toml` using JSON `{"text":"…"}` with the full TOML content |
 | `DELETE /mcp` | Remove `config/mcp.toml` |
+| `PUT /model` | Replace the lead model, endpoint and key in the project `.env` |
+
+Send `model` as a registered `provider:model` ID and `api_key` as the key for that endpoint.
+For example, use `{"model":"anthropic:claude-opus-5-5","base_url":null,"api_key":"YOUR_KEY"}`
+for native Claude. For DeepSeek, use `openai:deepseek-flash` with
+`"base_url":"https://api.deepseek.com"`. Omit `base_url` or send `null` to clear the previous
+override. Every update requires a key, which is write-only. The read endpoint returns the saved
+model ID and Base URL. The save checks model compatibility locally. It does not contact the provider.
+
+The API writes `DESIGN_AGENT_MODEL`, `DESIGN_AGENT_MODEL_BASE_URL` and
+`DESIGN_AGENT_MODEL_API_KEY`. The new key applies to the lead model and roles that use the
+same model. Roles configured with different models retain their settings. Existing provider keys
+and `DESIGN_AGENT_MODEL_API_KEY_ENV` still work when the direct key is unset. If a configured
+`DESIGN_AGENT_MODEL_EFFORT` is incompatible with the new model, clear it to use the model's default
+or choose an effort the new model supports.
+
+Process environment values take precedence over `.env`. If the service manager supplies a
+different value for one of these three settings, the API returns HTTP 409 and the manager
+must update its own configuration. This includes Compose deployments using `env_file:` to
+inject these settings. When updating the host-side Compose env file, recreate the service to
+apply it. For API-managed model settings, let the application read them from its writable
+project `.env`. The application replaces that file atomically, so mount a writable directory
+when persisting it in a container.
 
 A ZIP can contain `SKILL.md` at its root or inside one directory named for the skill.
 Use matching `name` and `description` frontmatter. Include scripts, references, images and

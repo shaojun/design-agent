@@ -12,7 +12,15 @@ import yaml
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel, ConfigDict, Field
 
+from design_agent.config import Settings
 from design_agent.skills_lock import load_lock
+from design_agent.surfaces.api.model_customization import (
+    ModelConfig,
+    ModelUpdate,
+    ModelUpdateRoute,
+    read_model,
+    update_model,
+)
 from design_agent.surfaces.api.skill_upload import (
     MAX_SKILL_BYTES,
     SKILL_NAME,
@@ -43,6 +51,7 @@ class CustomizationConfig(CustomizationStatus):
     prompt: str
     mcp: str
     skills: list[SkillConfig]
+    model: ModelConfig
 
 
 def _replace_text(path: Path, text: str) -> None:
@@ -59,11 +68,12 @@ def _replace_text(path: Path, text: str) -> None:
         draft.unlink(missing_ok=True)
 
 
-def customization_router(project_root: Path) -> APIRouter:
+def customization_router(project_root: Path, settings: Settings) -> APIRouter:
     router = APIRouter(prefix="/admin/customizations", tags=["Agent customizations"])
     instructions = project_root / "instructions.md"
     mcp = project_root / CONFIG
     skills = project_root / "skills"
+    env_file = project_root / ".env"
     lock = Lock()
     restart_required = False
 
@@ -109,7 +119,17 @@ def customization_router(project_root: Path) -> APIRouter:
                 prompt=instructions.read_text(encoding="utf-8"),
                 mcp=mcp.read_text(encoding="utf-8") if mcp.is_file() else "",
                 skills=listed,
+                model=read_model(env_file, settings),
             )
+
+    def set_model(body: ModelUpdate) -> CustomizationStatus:
+        with lock:
+            update_model(env_file, settings, body)
+            return status(changed=True)
+
+    router.add_api_route(
+        "/model", set_model, methods=["PUT"], route_class_override=ModelUpdateRoute
+    )
 
     @router.put("/prompt")
     def set_prompt(body: TextUpdate) -> CustomizationStatus:

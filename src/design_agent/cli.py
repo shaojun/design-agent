@@ -230,9 +230,10 @@ def serve() -> None:
 
     from design_agent.surfaces.api.app import create_app
 
-    settings = Settings()
+    root = _root()
+    settings = Settings(_env_file=root / ".env")
     uvicorn.run(
-        create_app(_root(), settings, start_chat=True),
+        create_app(root, settings, start_chat=True),
         host=settings.api_host,
         port=settings.api_port,
         log_level="info",

@@ -208,7 +208,8 @@ uv run --extra self-host python scripts/arc-a2a-test-client/app.py --management-
 ```
 
 Open the console on port 8099 and expand **Agent 定制配置（本地调试）**. The panel works
-independently of Nacos. It saves through the Agent's management API. After adding, updating or
+independently of Nacos. It saves through the Agent's management API. To change the lead model,
+enter its model ID, endpoint override if applicable, and API key. After adding, updating or
 deleting content, restart the Agent using the deployment's process manager, Docker, or systemctl,
 and use **读取配置** to check the saved files. See the
 [management API contract](../../docs/customization.md#self-hosted-management-api).

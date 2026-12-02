@@ -79,6 +79,15 @@
           <button id="custom-load" type="button" class="secondary">读取配置</button>
           <p id="custom-status" role="status" aria-live="polite"></p>
           <div id="custom-fields" hidden>
+            <fieldset id="custom-model-fields" hidden>
+              <legend>主模型</legend>
+              <form id="custom-model-form" autocomplete="off">
+                <label>模型 ID<input id="custom-model-id" placeholder="anthropic:claude-opus-5-5" required maxlength="256" /></label>
+                <label>Base URL<input id="custom-model-url" type="url" placeholder="留空使用供应商默认端点" /></label>
+                <label>API Key<input id="custom-model-key" type="password" required maxlength="4096" spellcheck="false" /></label>
+                <div class="actions"><button type="submit">保存主模型</button></div>
+              </form>
+            </fieldset>
             <fieldset>
               <legend>主 Agent Prompt</legend>
               <label>指令内容<textarea id="custom-prompt" rows="8"></textarea></label>

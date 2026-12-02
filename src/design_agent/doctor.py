@@ -116,7 +116,9 @@ def _check_models(settings: Settings) -> list[Check]:
         )
     spec = settings.lead_model()
     provider = spec.upstream.provider if spec.via_gateway else spec.provider
-    if settings.model_base_url and not spec.via_gateway:
+    if settings.model_api_key is not None:
+        checks.append(Check("model:key", "ok", "DESIGN_AGENT_MODEL_API_KEY set"))
+    elif settings.model_base_url and not spec.via_gateway:
         name = settings.model_api_key_env or "DESIGN_AGENT_MODEL_API_KEY_ENV"
         has_key = named_key(settings.model_api_key_env) is not None
         checks.append(
@@ -270,6 +272,8 @@ def _check_mda_project(root: Path) -> Check:
 
 def deploy_model_key(settings: Settings) -> str | None:
     """The `.env` key the deployed lead model needs, or None when it goes through the gateway."""
+    if settings.model_api_key is not None:
+        return "DESIGN_AGENT_MODEL_API_KEY"
     spec = settings.lead_model()
     if spec.via_gateway:
         return None

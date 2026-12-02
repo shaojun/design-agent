@@ -90,6 +90,8 @@ class Settings(BaseSettings):
     model_base_url: str | None = None
     model_api_key_env: str | None = None
     """Name of the env var holding the key for a compatible endpoint at `model_base_url`."""
+    model_api_key: SecretStr | None = None
+    """Direct credential for the lead model. Takes precedence over provider-specific keys."""
     helper_effort_cap: str | None = None
     """Caps every helper's effort (for example `xhigh`) for cost control."""
     model_timeout_seconds: float = Field(default=600.0, gt=0)
@@ -268,6 +270,7 @@ class Settings(BaseSettings):
         "learning_model",
         "model_base_url",
         "model_api_key_env",
+        "model_api_key",
         "sandbox_snapshot",
         "slack_background_color",
         "trace_host",

@@ -539,7 +539,8 @@ def create_app(
             raise HTTPException(404, "启动调试控制台时请设置 --management-origin")
         valid = {
             "GET": path == "",
-            "PUT": path in {"prompt", "mcp"} or re.fullmatch(r"skills/[a-z0-9-]{1,64}", path),
+            "PUT": path in {"prompt", "mcp", "model"}
+            or re.fullmatch(r"skills/[a-z0-9-]{1,64}", path),
             "DELETE": path in {"prompt", "mcp"} or re.fullmatch(r"skills/[a-z0-9-]{1,64}", path),
         }
         if not valid[request.method]:

@@ -129,7 +129,7 @@ def create_app(
     build: Callable[..., LocalRuntime] = build_local_runtime,
     start_chat: bool = False,
 ) -> FastAPI:
-    settings = settings or Settings()
+    settings = settings or Settings(_env_file=project_root / ".env")
     tokens = settings.access_token_callers_map()
     if settings.nacos_url and not settings.a2a_url:
         raise ValueError("Nacos registration requires DESIGN_AGENT_A2A_URL")
@@ -184,7 +184,7 @@ def create_app(
 
     app = FastAPI(title="Design Agent", lifespan=lifespan, docs_url=None, redoc_url=None)
 
-    app.include_router(customization_router(project_root))
+    app.include_router(customization_router(project_root, settings))
 
     @app.get("/health")
     async def health(request: Request) -> dict[str, Any]:

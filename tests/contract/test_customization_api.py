@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import shutil
+import stat
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
@@ -11,8 +12,11 @@ from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
 from langchain_core.messages import BaseMessage
+from pytest import MonkeyPatch
 
 from design_agent.config import Settings
+from design_agent.doctor import missing_model_key
+from design_agent.models.factory import build_chat_model
 from design_agent.runtime.local import LocalRuntime, build_local_runtime
 from design_agent.runtime.sandbox import SandboxBinding, _with_skills
 from design_agent.surfaces.api.app import create_app
@@ -23,6 +27,77 @@ from design_agent.tools.mcp import McpLoad, McpServer
 ROOT = Path(__file__).resolve().parents[2]
 MANAGEMENT = "/admin/customizations"
 AUTH = {"Authorization": "Bearer test-token-for-customizations"}
+
+
+def test_main_model_update_reloads_endpoint_and_write_only_key(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    for name in ("MODEL", "MODEL_BASE_URL", "MODEL_API_KEY", "MODEL_EFFORT"):
+        monkeypatch.delenv(f"DESIGN_AGENT_{name}", raising=False)
+    (tmp_path / "instructions.md").touch()
+    env = tmp_path / ".env"
+    env.write_text(
+        "# Existing settings\nDEEPSEEK_API_KEY=legacy-test-key\n"
+        "DESIGN_AGENT_MODEL_API_KEY_ENV=DEEPSEEK_API_KEY\n"
+        "DESIGN_AGENT_MODEL=anthropic:claude-opus-5-5\n"
+        "design_agent_model=anthropic:claude-sonnet-5-5\n"
+    )
+    client = TestClient(create_app(tmp_path))
+    assert client.get(MANAGEMENT).json()["model"]["model"] == "anthropic:claude-sonnet-5-5"
+    response = client.put(
+        f"{MANAGEMENT}/model",
+        json={
+            "model": "openai:deepseek-flash",
+            "base_url": "http://127.0.0.1:9999/v1",
+            "api_key": "test-deepseek-key",
+        },
+    )
+    assert response.json() == {"restart_required": True}
+    assert stat.S_IMODE(env.stat().st_mode) == 0o600
+    saved = Settings(_env_file=env)
+    assert missing_model_key(saved) is None
+    deepseek = build_chat_model(saved, project_root=tmp_path)
+    assert deepseek.openai_api_base == "http://127.0.0.1:9999/v1"
+    assert deepseek.openai_api_key.get_secret_value() == "test-deepseek-key"
+    assert client.get(MANAGEMENT).json()["model"] == {
+        "model": "openai:deepseek-flash",
+        "base_url": "http://127.0.0.1:9999/v1",
+    }
+    assert "test-deepseek-key" not in client.get(MANAGEMENT).text
+
+    restarted = TestClient(create_app(tmp_path))
+    assert restarted.get(MANAGEMENT).json()["restart_required"] is False
+    response = restarted.put(
+        f"{MANAGEMENT}/model",
+        json={"model": "anthropic:claude-opus-5-5", "api_key": "test-anthropic-key"},
+    )
+    assert response.json() == {"restart_required": True}
+    saved = Settings(_env_file=env)
+    assert saved.model_base_url is None
+    anthropic = build_chat_model(saved, project_root=tmp_path)
+    assert anthropic.model == "claude-opus-5-5"
+    assert anthropic.anthropic_api_key.get_secret_value() == "test-anthropic-key"
+    assert "DEEPSEEK_API_KEY=legacy-test-key" in env.read_text()
+
+
+def test_main_model_rejects_invalid_or_overridden_updates_without_echoing_key(
+    tmp_path: Path, monkeypatch: MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DESIGN_AGENT_MODEL", "openai:deepseek-flash")
+    client = TestClient(create_app(tmp_path))
+    endpoint = f"{MANAGEMENT}/model"
+    update = {"model": "anthropic:claude-opus-5-5", "api_key": "private-test-key"}
+    assert client.put(endpoint, json=update).status_code == 409
+    assert (
+        client.put(endpoint, json={**update, "model": "openai:deepseek-flash"}).status_code == 422
+    )
+    malformed = client.put(endpoint, content='{"api_key":"private-test-key",')
+    assert malformed.status_code == 422
+    assert "private-test-key" not in malformed.text
+    invalid = client.put(endpoint, json={**update, "api_key": ["private-test-key"]})
+    assert invalid.status_code == 422
+    assert "private-test-key" not in invalid.text
+    assert not (tmp_path / ".env").exists()
 
 
 def skill_zip(description: str, extra: str = "assets/sample.bin") -> bytes:

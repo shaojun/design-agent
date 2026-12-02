@@ -95,13 +95,15 @@ def build_chat_model(
         "timeout": settings.model_timeout_seconds,
         "max_retries": SDK_MAX_RETRIES,
     }
+    if spec == settings.lead_model() and settings.model_api_key is not None:
+        kwargs["api_key"] = settings.model_api_key.get_secret_value()
     if resolved.base_url is not None:
         kwargs["base_url"] = resolved.base_url
-        key = named_key(settings.model_api_key_env, project_root)
+        key = kwargs.get("api_key") or named_key(settings.model_api_key_env, project_root)
         if key is None:
             raise ModelConfigurationError(
-                "DESIGN_AGENT_MODEL_BASE_URL needs DESIGN_AGENT_MODEL_API_KEY_ENV naming the "
-                "variable that holds that endpoint's key"
+                "DESIGN_AGENT_MODEL_BASE_URL needs DESIGN_AGENT_MODEL_API_KEY or "
+                "DESIGN_AGENT_MODEL_API_KEY_ENV naming the variable that holds that endpoint's key"
             )
         kwargs["api_key"] = key
     kwargs.update(overrides)
