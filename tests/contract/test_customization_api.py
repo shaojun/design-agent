@@ -12,6 +12,7 @@ from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
 from langchain_core.messages import BaseMessage
+from pydantic import SecretStr
 from pytest import MonkeyPatch
 
 from design_agent.config import Settings
@@ -27,6 +28,32 @@ from design_agent.tools.mcp import McpLoad, McpServer
 ROOT = Path(__file__).resolve().parents[2]
 MANAGEMENT = "/admin/customizations"
 AUTH = {"Authorization": "Bearer test-token-for-customizations"}
+
+
+def test_shared_prefix_and_legacy_alias_use_configured_management_bearer(tmp_path: Path) -> None:
+    (tmp_path / "instructions.md").write_text("initial")
+    canonical = "/api/customizations"
+    assert (
+        TestClient(create_app(tmp_path, Settings(_env_file=None))).get(canonical).status_code == 401
+    )
+    token = "fixture-management-token-for-customizations"
+    client = TestClient(
+        create_app(tmp_path, Settings(_env_file=None, customizations_token=SecretStr(token)))
+    )
+    headers = {"Authorization": f"Bearer {token}"}
+    for prefix in (canonical, MANAGEMENT):
+        assert client.get(prefix).status_code == 401
+        rejected = client.put(f"{prefix}/prompt", headers=AUTH, json={"text": "shared"})
+        assert rejected.status_code == 401
+        assert rejected.headers["WWW-Authenticate"] == "Bearer"
+        assert client.get(prefix, headers=headers).status_code == 200
+        assert client.put(f"{prefix}/prompt", headers=headers, json={"text": "shared"}).json() == {
+            "restart_required": True,
+        }
+    assert (
+        client.get(canonical, headers=headers).json()
+        == client.get(MANAGEMENT, headers=headers).json()
+    )
 
 
 def test_main_model_update_reloads_endpoint_and_write_only_key(

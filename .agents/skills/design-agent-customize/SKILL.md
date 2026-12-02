@@ -24,6 +24,8 @@ asset after it follows:
 `design-agent serve` provides a [management API](../../../docs/customization.md#self-hosted-management-api)
 that edits `instructions.md`, `config/mcp.toml`, `skills/<name>/` and the main model
 settings in `.env` directly. A self-hosted skill ZIP can include scripts and binary assets.
+External management backends use `/api/customizations` with the deployment's
+`DESIGN_AGENT_CUSTOMIZATIONS_TOKEN` as a bearer token.
 The model key is write-only in the API. If the deployment manager injects model settings into
 the process environment, change them through that manager.
 Schedule edits while the agent is idle. The deployment manager restarts the application and its

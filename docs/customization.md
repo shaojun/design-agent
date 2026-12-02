@@ -4,13 +4,15 @@ The self-hosted management API writes the files that the agent normally reads at
 
 ## Self-hosted management API
 
-`design-agent serve` exposes the management API at `/admin/customizations`. The agent process
-needs write permission on the files and their parent directories. These routes rely on the
-external management system for access control. When publishing chat or A2A through a proxy,
-limit `/admin/customizations` and its subpaths to the trusted management backend. See
-`/openapi.json` for the request and response schemas.
+`design-agent serve` exposes the management API at `/api/customizations`. Set a deployment
+secret of at least 32 characters in `DESIGN_AGENT_CUSTOMIZATIONS_TOKEN` and send
+`Authorization: Bearer <token>` from the management backend. The same token also protects
+the `/admin/customizations` alias. Deployments that leave the token unset retain the
+existing trust boundary for `/admin/customizations`; restrict that prefix and its subpaths
+to the trusted management backend. The agent process needs write permission on the files
+and their parent directories. See `/openapi.json` for the request and response schemas.
 
-| Method and path under `/admin/customizations` | Operation |
+| Method and path under `/api/customizations` | Operation |
 | --- | --- |
 | `GET` at the prefix | Read the current files and skill list |
 | `PUT /prompt` | Replace `instructions.md` using JSON `{"text":"…"}` |

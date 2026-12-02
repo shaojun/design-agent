@@ -69,7 +69,7 @@ def _replace_text(path: Path, text: str) -> None:
 
 
 def customization_router(project_root: Path, settings: Settings) -> APIRouter:
-    router = APIRouter(prefix="/admin/customizations", tags=["Agent customizations"])
+    router = APIRouter(tags=["Agent customizations"])
     instructions = project_root / "instructions.md"
     mcp = project_root / CONFIG
     skills = project_root / "skills"

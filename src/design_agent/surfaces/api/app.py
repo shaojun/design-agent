@@ -31,10 +31,11 @@ from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
 from design_agent.config import Settings
@@ -55,6 +56,7 @@ UPDATES = ("design_agent", "api_updates")
 THREAD_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 MAX_ATTACHMENTS = 10
 MAX_ATTACHMENT_BYTES = 200 * 1024 * 1024
+MANAGEMENT_BEARER = HTTPBearer(auto_error=False)
 
 
 class MessageIn(BaseModel):
@@ -184,7 +186,31 @@ def create_app(
 
     app = FastAPI(title="Design Agent", lifespan=lifespan, docs_url=None, redoc_url=None)
 
-    app.include_router(customization_router(project_root, settings))
+    def require_management_token(
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(MANAGEMENT_BEARER)],
+    ) -> None:
+        configured = settings.customizations_token
+        if (
+            configured is None
+            or credentials is None
+            or not hmac.compare_digest(
+                credentials.credentials.encode(), configured.get_secret_value().encode()
+            )
+        ):
+            raise HTTPException(
+                401,
+                "A customization management token is required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
+
+    customization = customization_router(project_root, settings)
+    management_auth = [Depends(require_management_token)]
+    app.include_router(customization, prefix="/api/customizations", dependencies=management_auth)
+    app.include_router(
+        customization,
+        prefix="/admin/customizations",
+        dependencies=management_auth if settings.customizations_token else [],
+    )
 
     @app.get("/health")
     async def health(request: Request) -> dict[str, Any]:

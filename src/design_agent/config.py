@@ -245,6 +245,7 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = Field(default=None, validation_alias=_alias("DATABASE_URL"))
     access_token_callers: SecretStr | None = None
     """Inbound token:caller mapping shared by HTTP API and authenticated A2A; never an LLM key."""
+    customizations_token: SecretStr | None = Field(default=None, min_length=32)
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8080, ge=1, le=65535)
 
@@ -300,6 +301,7 @@ class Settings(BaseSettings):
         "slack_signing_secret",
         "database_url",
         "access_token_callers",
+        "customizations_token",
         "a2a_url",
         "feishu_workspace_root",
         "a2a_documentation_url",

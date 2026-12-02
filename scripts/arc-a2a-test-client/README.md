@@ -207,6 +207,10 @@ Run the local-only test console with the origin of the Agent running `design-age
 uv run --extra self-host python scripts/arc-a2a-test-client/app.py --management-origin http://127.0.0.1:8080
 ```
 
+For a target with bearer authentication, add `--management-token-file /path/to/private-token`.
+The local proxy sends the credential to the target Agent. Its browser uses the same
+`/api/customizations` routes for each target.
+
 Open the console on port 8099 and expand **Agent 定制配置（本地调试）**. The panel works
 independently of Nacos. It saves through the Agent's management API. To change the lead model,
 enter its model ID, endpoint override if applicable, and API key. After adding, updating or

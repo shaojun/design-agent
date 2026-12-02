@@ -453,6 +453,7 @@ def create_app(
     *,
     shared_origin: str | None = None,
     management_origin: str | None = None,
+    management_token: SecretStr | None = None,
 ) -> FastAPI:
     if management_origin:
         if shared_origin:
@@ -551,13 +552,17 @@ def create_app(
             if len(body) > 65 * 1024 * 1024:
                 raise HTTPException(413, "请求体超过 65 MiB")
         content_type = request.headers.get("content-type")
+        headers = {"Content-Type": content_type} if content_type else {}
+        if management_token:
+            headers["Authorization"] = f"Bearer {management_token.get_secret_value()}"
         suffix = f"/{path}" if path else ""
         async with httpx.AsyncClient(timeout=90, trust_env=False) as client:
+            # The legacy prefix also works with older trusted Design Agent deployments.
             response = await client.request(
                 request.method,
                 f"{management_origin}/admin/customizations{suffix}",
                 content=bytes(body),
-                headers={"Content-Type": content_type} if content_type else None,
+                headers=headers,
             )
         try:
             data = response.json()
@@ -748,6 +753,9 @@ def main() -> None:
         "--management-origin",
         help="Target Agent origin for the local customization demo (for example http://127.0.0.1:8080)",
     )
+    parser.add_argument(
+        "--management-token-file", type=Path, help="Private Agent management token file"
+    )
     parser.add_argument("--bind", default="127.0.0.1", help="Listen address")
     parser.add_argument("--tls-cert", type=Path, help="TLS certificate chain (PEM)")
     parser.add_argument("--tls-key", type=Path, help="TLS private key (PEM)")
@@ -760,14 +768,24 @@ def main() -> None:
     args = parser.parse_args()
     if args.shared_origin and args.credentials_file:
         parser.error("--shared-origin requires individual credentials; unset ARC_CREDENTIALS_FILE")
+    if args.management_token_file and not args.management_origin:
+        parser.error("--management-token-file requires --management-origin")
     if bool(args.tls_cert) != bool(args.tls_key):
         parser.error("--tls-cert and --tls-key must be supplied together")
     if args.bind not in {"127.0.0.1", "::1"} and not (args.shared_origin and args.tls_cert):
         parser.error("A non-loopback bind requires --shared-origin and direct TLS")
     saved = json.loads(args.credentials_file.read_text()) if args.credentials_file else None
+    management_token = (
+        SecretStr(args.management_token_file.read_text().strip())
+        if args.management_token_file
+        else None
+    )
     try:
         app = create_app(
-            saved, shared_origin=args.shared_origin, management_origin=args.management_origin
+            saved,
+            shared_origin=args.shared_origin,
+            management_origin=args.management_origin,
+            management_token=management_token,
         )
     except (HTTPException, ValueError) as error:
         parser.error(str(error.detail) if isinstance(error, HTTPException) else str(error))

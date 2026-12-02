@@ -75,7 +75,7 @@ def read_model(path: Path, settings: Settings) -> ModelConfig:
 
 
 def update_model(path: Path, settings: Settings, body: ModelUpdate) -> None:
-    base_url = str(body.base_url) if body.base_url is not None else None
+    base_url = str(body.base_url).rstrip("/") if body.base_url is not None else None
     candidate = settings.model_copy(update={"model": body.model, "model_base_url": base_url})
     try:
         model = resolve_model(candidate).spec
