@@ -24,8 +24,10 @@ asset after it follows:
 `design-agent serve` provides a [management API](../../../docs/customization.md#self-hosted-management-api)
 that edits `instructions.md`, `config/mcp.toml`, `skills/<name>/` and the main model
 settings in `.env` directly. A self-hosted skill ZIP can include scripts and binary assets.
-External management backends use `/api/customizations` with the deployment's
-`DESIGN_AGENT_CUSTOMIZATIONS_TOKEN` as a bearer token.
+The central admin portal authorizes operators and calls `/api/customizations` without an Agent
+management token. Direct calls to `/api/customizations` and `/admin/customizations` are available
+to clients on a trusted network.
+For registered peers use the [Web API guide](../../../docs/instance-webapi.zh-CN.md) and target the Web API base URL of the selected runtime endpoint.
 The model key is write-only in the API. If the deployment manager injects model settings into
 the process environment, change them through that manager.
 Schedule edits while the agent is idle. The deployment manager restarts the application and its
@@ -82,7 +84,7 @@ sibling skill of ours, or send the change upstream.
 ## A2A and service discovery
 
 The self-hosted HTTP listener always mounts A2A 1.0. Override its advertised origin with
-`DESIGN_AGENT_A2A_URL`. Configure `DESIGN_AGENT_ACCESS_TOKEN_CALLERS` (`token:caller` pairs) for
+`DESIGN_AGENT_A2A_INSTANCE_URL`. Configure `DESIGN_AGENT_ACCESS_TOKEN_CALLERS` (`token:caller` pairs) for
 authenticated A2A and HTTP calls and mask it in the configuration UI. Set both the advertised origin and
 `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true` to allow a shared anonymous A2A identity and output downloads.
 When renaming an environment setting, update Settings, envfile generation/masking, doctor, examples,

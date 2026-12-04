@@ -101,7 +101,7 @@ def customization_router(project_root: Path, settings: Settings) -> APIRouter:
             raise HTTPException(409, "The skill path is occupied by a file")
         return path
 
-    @router.get("")
+    @router.get("", operation_id="readCustomizations", summary="Read agent settings")
     def read_customizations() -> CustomizationConfig:
         with lock:
             listed = []
@@ -128,21 +128,25 @@ def customization_router(project_root: Path, settings: Settings) -> APIRouter:
             return status(changed=True)
 
     router.add_api_route(
-        "/model", set_model, methods=["PUT"], route_class_override=ModelUpdateRoute
+        "/model",
+        set_model,
+        methods=["PUT"],
+        operation_id="setModel",
+        route_class_override=ModelUpdateRoute,
     )
 
-    @router.put("/prompt")
+    @router.put("/prompt", operation_id="setInstructions", summary="Replace agent instructions")
     def set_prompt(body: TextUpdate) -> CustomizationStatus:
         with lock:
             _replace_text(instructions, body.text)
             return status(changed=True)
 
-    @router.delete("/prompt")
+    @router.delete("/prompt", operation_id="clearInstructions")
     def clear_prompt() -> CustomizationStatus:
         # Keep the root file so startup still finds the checkout.
         return set_prompt(TextUpdate(text=""))
 
-    @router.put("/skills/{name}")
+    @router.put("/skills/{name}", operation_id="putSkill", summary="Upload a skill ZIP")
     def put_skill(name: str, file: Annotated[UploadFile, File()]) -> CustomizationStatus:
         with lock:
             destination = skill_destination(name)
@@ -166,7 +170,7 @@ def customization_router(project_root: Path, settings: Settings) -> APIRouter:
                     raise
             return status(changed=True)
 
-    @router.delete("/skills/{name}")
+    @router.delete("/skills/{name}", operation_id="deleteSkill")
     def delete_skill(name: str) -> CustomizationStatus:
         with lock:
             destination = skill_destination(name)
@@ -176,7 +180,7 @@ def customization_router(project_root: Path, settings: Settings) -> APIRouter:
                 destination.rename(Path(temporary) / "previous")
             return status(changed=True)
 
-    @router.put("/mcp")
+    @router.put("/mcp", operation_id="setMcp", summary="Replace MCP configuration (TOML)")
     def set_mcp(body: TextUpdate) -> CustomizationStatus:
         try:
             servers = parse_servers(body.text)
@@ -188,7 +192,7 @@ def customization_router(project_root: Path, settings: Settings) -> APIRouter:
             _replace_text(mcp, body.text)
             return status(changed=True)
 
-    @router.delete("/mcp")
+    @router.delete("/mcp", operation_id="clearMcp")
     def delete_mcp() -> CustomizationStatus:
         with lock:
             mcp.resolve().unlink(missing_ok=True)

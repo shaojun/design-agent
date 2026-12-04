@@ -2,15 +2,16 @@
 
 The self-hosted management API writes the files that the agent normally reads at startup.
 
+For a registered peer, use the origin of its Nacos A2A runtime endpoint. See the [instance Web API guide](instance-webapi.zh-CN.md).
+
 ## Self-hosted management API
 
-`design-agent serve` exposes the management API at `/api/customizations`. Set a deployment
-secret of at least 32 characters in `DESIGN_AGENT_CUSTOMIZATIONS_TOKEN` and send
-`Authorization: Bearer <token>` from the management backend. The same token also protects
-the `/admin/customizations` alias. Deployments that leave the token unset retain the
-existing trust boundary for `/admin/customizations`; restrict that prefix and its subpaths
-to the trusted management backend. The agent process needs write permission on the files
-and their parent directories. See `/openapi.json` for the request and response schemas.
+`design-agent serve` exposes the management API at `/api/customizations` and retains the
+`/admin/customizations` alias. The central admin portal authorizes operators and proxies calls
+without an Agent management token. Both route prefixes also accept direct requests on a trusted
+network. Use network or gateway access controls to keep these routes away from untrusted clients.
+The agent process needs write permission on the files and their parent directories. See
+`/openapi.json` for the request and response schemas or open Swagger UI at `/docs`.
 
 | Method and path under `/api/customizations` | Operation |
 | --- | --- |

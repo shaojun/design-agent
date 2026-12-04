@@ -59,14 +59,14 @@ def public_base(url: str) -> str:
         or parsed.path not in {"", "/"}
     ):
         raise ValueError(
-            "DESIGN_AGENT_A2A_URL must be an http(s) origin without credentials or a path"
+            "DESIGN_AGENT_A2A_INSTANCE_URL must be an http(s) origin without credentials or a path"
         )
     return url.rstrip("/")
 
 
 def advertised_base(settings: Settings) -> str:
-    if settings.a2a_url:
-        return public_base(settings.a2a_url)
+    if settings.a2a_instance_url:
+        return public_base(settings.a2a_instance_url)
     # Advertise loopback when the server binds to a wildcard address.
     host = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(settings.api_host, settings.api_host)  # noqa: S104
     if ":" in host:
@@ -300,7 +300,7 @@ class DesignRequestHandler(DefaultRequestHandler):
 
 
 def install_a2a(app: FastAPI, settings: Settings) -> DefaultRequestHandler:
-    from design_agent.surfaces.api.app import ANONYMOUS_A2A_CALLER, _caller
+    from design_agent.surfaces.api.app import AGENT_BEARER, ANONYMOUS_A2A_CALLER, _caller
 
     card = agent_card(settings)
     app.state.a2a_progress = {}
@@ -321,7 +321,9 @@ def install_a2a(app: FastAPI, settings: Settings) -> DefaultRequestHandler:
         if request.url.path.rstrip("/") == "/a2a":
             try:
                 request.state.a2a_caller = (
-                    ANONYMOUS_A2A_CALLER if settings.anonymous_a2a_access else _caller(request)
+                    ANONYMOUS_A2A_CALLER
+                    if settings.anonymous_a2a_access
+                    else _caller(request, await AGENT_BEARER(request))
                 )
             except HTTPException as error:
                 return JSONResponse(

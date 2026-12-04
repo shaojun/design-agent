@@ -83,9 +83,35 @@ def test_access_token_mapping_is_generated_once_and_never_displayed(project: Pat
 def test_detailed_comments_do_not_replace_config_groups() -> None:
     keys = known_keys(ROOT)
     assert keys["DESIGN_AGENT_ACCESS_TOKEN_CALLERS"].group.startswith("15. inbound")
-    assert keys["DESIGN_AGENT_A2A_URL"].group.startswith("16. a2a")
-    assert keys["DESIGN_AGENT_A2A_VERSION"].group == keys["DESIGN_AGENT_A2A_URL"].group
+    assert keys["DESIGN_AGENT_A2A_INSTANCE_URL"].group.startswith("16. a2a")
+    assert keys["DESIGN_AGENT_A2A_VERSION"].group == keys["DESIGN_AGENT_A2A_INSTANCE_URL"].group
     assert keys["DESIGN_AGENT_NACOS_URL"].group.startswith("17. nacos")
+
+
+def test_a2a_instance_urls_load_new_names_and_legacy_aliases(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from design_agent.config import Settings
+
+    old = {
+        "DESIGN_AGENT_A2A_URL": "http://old-peer.example:8080",
+        "DESIGN_AGENT_NACOS_CARD_URL": "https://old-shared.example",
+    }
+    new = {
+        "DESIGN_AGENT_A2A_INSTANCE_URL": "http://peer.example:8080",
+        "DESIGN_AGENT_NACOS_AGENT_CARD_URL": "https://shared.example",
+    }
+    for key in old | new:
+        monkeypatch.delenv(key, raising=False)
+
+    path = project / ".env"
+    path.write_text("".join(f"{key}={value}\n" for key, value in old.items()))
+    legacy = Settings(_env_file=path)
+    assert (legacy.a2a_instance_url, legacy.nacos_agent_card_url) == tuple(old.values())
+
+    write_env(project, new)
+    settings = Settings(_env_file=path)
+    assert (settings.a2a_instance_url, settings.nacos_agent_card_url) == tuple(new.values())
 
 
 def test_access_token_mapping_loads_from_env_file(project: Path) -> None:

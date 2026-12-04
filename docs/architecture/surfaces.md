@@ -87,7 +87,7 @@ name as it runs and stays open while background work continues.
 ## A2A (self-hosted)
 
 The HTTP server always mounts the SDK 1.3.0 routes for A2A 1.0 JSON-RPC and SSE.
-The executor reuses the HTTP API runtime and caller tokens. `DESIGN_AGENT_A2A_URL` overrides the
+The executor reuses the HTTP API runtime and caller tokens. `DESIGN_AGENT_A2A_INSTANCE_URL` overrides the
 origin advertised in the Card and artifact URLs. An explicit origin together with `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true`
 gives anonymous A2A clients a shared caller identity for tasks and output files. Ordinary HTTP
 thread routes always require tokens. Changing auth modes preserves existing task ownership.

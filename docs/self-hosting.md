@@ -49,9 +49,9 @@ agent chose to wait); use a generous client timeout and poll `updates` for backg
 
 ## A2A and Nacos
 
-A2A 1.0 uses the same listener as the HTTP API. Set `DESIGN_AGENT_A2A_URL` when clients need a
+A2A 1.0 uses the same listener as the HTTP API. Set `DESIGN_AGENT_A2A_INSTANCE_URL` when clients need a
 different origin, for example behind a reverse proxy or when registering with Nacos. Set
-`DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true` together with an explicit `DESIGN_AGENT_A2A_URL` to opt in
+`DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true` together with an explicit `DESIGN_AGENT_A2A_INSTANCE_URL` to opt in
 to a shared anonymous A2A identity, including its task space and output files. See [A2A and Nacos](a2a-nacos.md).
 
 ## Slack

@@ -12,7 +12,6 @@ from zipfile import ZipFile
 
 from fastapi.testclient import TestClient
 from langchain_core.messages import BaseMessage
-from pydantic import SecretStr
 from pytest import MonkeyPatch
 
 from design_agent.config import Settings
@@ -30,30 +29,19 @@ MANAGEMENT = "/admin/customizations"
 AUTH = {"Authorization": "Bearer test-token-for-customizations"}
 
 
-def test_shared_prefix_and_legacy_alias_use_configured_management_bearer(tmp_path: Path) -> None:
+def test_management_routes_accept_portal_requests_without_agent_token(tmp_path: Path) -> None:
     (tmp_path / "instructions.md").write_text("initial")
+    client = TestClient(create_app(tmp_path, Settings(_env_file=None)))
     canonical = "/api/customizations"
-    assert (
-        TestClient(create_app(tmp_path, Settings(_env_file=None))).get(canonical).status_code == 401
-    )
-    token = "fixture-management-token-for-customizations"
-    client = TestClient(
-        create_app(tmp_path, Settings(_env_file=None, customizations_token=SecretStr(token)))
-    )
-    headers = {"Authorization": f"Bearer {token}"}
-    for prefix in (canonical, MANAGEMENT):
-        assert client.get(prefix).status_code == 401
-        rejected = client.put(f"{prefix}/prompt", headers=AUTH, json={"text": "shared"})
-        assert rejected.status_code == 401
-        assert rejected.headers["WWW-Authenticate"] == "Bearer"
-        assert client.get(prefix, headers=headers).status_code == 200
-        assert client.put(f"{prefix}/prompt", headers=headers, json={"text": "shared"}).json() == {
-            "restart_required": True,
-        }
-    assert (
-        client.get(canonical, headers=headers).json()
-        == client.get(MANAGEMENT, headers=headers).json()
-    )
+    paths = client.get("/openapi.json").json()["paths"]
+    assert "security" not in paths[canonical]["get"]
+    assert "security" not in paths[f"{canonical}/prompt"]["put"]
+    assert MANAGEMENT not in paths
+    assert client.get(canonical).json()["prompt"] == "initial"
+    assert client.put(f"{canonical}/prompt", json={"text": "updated"}).json() == {
+        "restart_required": True,
+    }
+    assert client.get(MANAGEMENT).json()["prompt"] == "updated"
 
 
 def test_main_model_update_reloads_endpoint_and_write_only_key(
@@ -206,7 +194,7 @@ def test_customizations_persist_and_apply_to_existing_thread(
         assert result.status_code == 200, result.text
 
     with client() as api:
-        assert MANAGEMENT in api.get("/openapi.json").json()["paths"]
+        assert "/api/customizations" in api.get("/openapi.json").json()["paths"]
         config = api.get(MANAGEMENT).json()
         assert {skill["name"]: skill["editable"] for skill in config["skills"]} == {
             "builtin-skill": True,

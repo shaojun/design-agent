@@ -48,7 +48,7 @@ def client(
         workspace_root=tmp_path / "ws",
         brand_path=Path("examples/brands/example-studio"),
         access_token_callers=tokens,
-        a2a_url=advertised_url,
+        a2a_instance_url=advertised_url,
         a2a_allow_anonymous=anonymous,
     )  # type: ignore[call-arg]
 

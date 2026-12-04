@@ -245,17 +245,24 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = Field(default=None, validation_alias=_alias("DATABASE_URL"))
     access_token_callers: SecretStr | None = None
     """Inbound token:caller mapping shared by HTTP API and authenticated A2A; never an LLM key."""
-    customizations_token: SecretStr | None = Field(default=None, min_length=32)
     api_host: str = "127.0.0.1"
     api_port: int = Field(default=8080, ge=1, le=65535)
 
-    # Override the default advertised A2A origin for proxies and remote callers.
-    a2a_url: str | None = None
+    # 当前实例的 A2A 源地址，用于 Nacos 运行端点注册。
+    a2a_instance_url: str | None = Field(
+        default=None,
+        validation_alias=_alias("DESIGN_AGENT_A2A_INSTANCE_URL", "DESIGN_AGENT_A2A_URL"),
+    )
     a2a_allow_anonymous: bool = False
     a2a_documentation_url: str | None = None
     a2a_name: str = Field(default="design-agent", pattern=r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
     a2a_version: str = Field(default="1.0.0", pattern=r"^\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?$")
     nacos_url: str | None = None
+    # Nacos 共享 Agent Card 中声明的 A2A 源地址，留空时使用当前实例地址。
+    nacos_agent_card_url: str | None = Field(
+        default=None,
+        validation_alias=_alias("DESIGN_AGENT_NACOS_AGENT_CARD_URL", "DESIGN_AGENT_NACOS_CARD_URL"),
+    )
     nacos_namespace: str = "public"
     nacos_username: str | None = None
     nacos_password: SecretStr | None = None
@@ -301,10 +308,10 @@ class Settings(BaseSettings):
         "slack_signing_secret",
         "database_url",
         "access_token_callers",
-        "customizations_token",
-        "a2a_url",
+        "a2a_instance_url",
         "feishu_workspace_root",
         "a2a_documentation_url",
+        "nacos_agent_card_url",
         "nacos_url",
         "nacos_username",
         "nacos_password",
@@ -332,7 +339,7 @@ class Settings(BaseSettings):
     @property
     def anonymous_a2a_access(self) -> bool:
         # Older API-only installs can carry the former sample's anonymous flag.
-        return self.a2a_allow_anonymous and self.a2a_url is not None
+        return self.a2a_allow_anonymous and self.a2a_instance_url is not None
 
     def access_token_callers_map(self) -> dict[str, str]:
         """`token:caller,token:caller` as a lookup. Values stay in memory only."""

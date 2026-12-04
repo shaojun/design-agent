@@ -15,7 +15,7 @@ from a2a.server.request_handlers.response_helpers import agent_card_to_dict
 from a2a.types.a2a_pb2 import AgentCard
 
 from design_agent.config import Settings
-from design_agent.surfaces.a2a.app import public_base
+from design_agent.surfaces.a2a.app import agent_card, public_base
 
 _LOGGER = logging.getLogger(__name__)
 AGENTS = "/v3/client/ai/agents"
@@ -38,11 +38,17 @@ class NacosRegistry:
     ) -> None:
         if not settings.nacos_url or not settings.nacos_username or settings.nacos_password is None:
             raise ValueError("Nacos requires URL, username and password")
-        if not settings.a2a_url:
-            raise ValueError("Nacos registration requires DESIGN_AGENT_A2A_URL")
+        if not settings.a2a_instance_url:
+            raise ValueError("Nacos registration requires DESIGN_AGENT_A2A_INSTANCE_URL")
         origin = public_base(settings.nacos_url)
         self.settings = settings
-        self.card = card
+        self.card = (
+            agent_card(
+                settings.model_copy(update={"a2a_instance_url": settings.nacos_agent_card_url})
+            )
+            if settings.nacos_agent_card_url
+            else card
+        )
         self.client_id = str(uuid4())
         self.client = httpx.AsyncClient(base_url=origin + "/nacos", timeout=15, transport=transport)
         self.token = ""
@@ -168,11 +174,10 @@ class NacosRegistry:
                 "endpoints": json.dumps(
                     [
                         {
-                            "uri": public_base(self.settings.a2a_url or "") + "/a2a",
+                            "uri": public_base(self.settings.a2a_instance_url or "") + "/a2a",
                             "transport": "JSONRPC",
                             "priority": 0,
                             "weight": 1.0,
-                            "metadata": {},
                         }
                     ]
                 ),

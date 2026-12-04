@@ -11,7 +11,7 @@ WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE ./
 COPY src ./src
 RUN uv sync --frozen --no-dev --extra self-host --extra slack --extra feishu
-COPY instructions.md NOTICE.md ./
+COPY instructions.md skills-lock.json NOTICE.md ./
 COPY config ./config
 COPY skills ./skills
 COPY skill-binaries ./skill-binaries
@@ -20,7 +20,9 @@ COPY examples/brands ./examples/brands
 COPY fonts ./fonts
 COPY licenses ./licenses
 COPY sandbox ./sandbox
-RUN useradd --create-home --uid 10001 agent && mkdir -p /app/workspace/out /app/workspace/state && chown -R agent /app/workspace
+RUN useradd --create-home --uid 10001 agent && mkdir -p /app/workspace/out /app/workspace/state \
+    && chown agent /app \
+    && chown -R agent /app/config /app/skills /app/workspace
 USER agent
 ENV DESIGN_AGENT_RUNTIME=self_hosted DESIGN_AGENT_API_HOST=0.0.0.0
 EXPOSE 8080

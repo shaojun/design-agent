@@ -16,7 +16,7 @@ from design_agent.surfaces.a2a.nacos import AGENTS, NacosError, NacosRegistry
 def settings() -> Settings:
     return Settings(
         _env_file=None,
-        a2a_url="http://agent.example:8080",
+        a2a_instance_url="http://agent.example:8080",
         nacos_url="https://registry.example",
         nacos_username="application",
         nacos_password="test-only-password",
@@ -62,10 +62,9 @@ async def test_publish_register_heartbeat_refresh_expiry_and_deregister() -> Non
                 )
             interfaces = json.loads(form["callInterfaces"])
             assert interfaces[0]["endpointSourceOrder"] == ["RUNTIME", "DECLARED"]
-            assert (
-                interfaces[0]["nativeDescriptor"]["supportedInterfaces"][0]["protocolVersion"]
-                == "1.0"
-            )
+            advertised = interfaces[0]["nativeDescriptor"]["supportedInterfaces"][0]
+            assert advertised["protocolVersion"] == "1.0"
+            assert advertised["url"] == "https://shared-agent.example/a2a"
             return httpx.Response(200, json={"code": 0, "data": {"status": "online"}})
         if path.endswith("/heartbeat"):
             heartbeat += 1
@@ -81,10 +80,11 @@ async def test_publish_register_heartbeat_refresh_expiry_and_deregister() -> Non
             assert form["protocol"] == "a2a"
             endpoint = json.loads(form["endpoints"])[0]
             assert endpoint["uri"] == "http://agent.example:8080/a2a"
+            assert "metadata" not in endpoint
             assert endpoint["transport"] == "JSONRPC"
         return httpx.Response(200, json={"code": 0, "data": {"heartbeatIntervalMillis": 7123}})
 
-    config = settings()
+    config = settings().model_copy(update={"nacos_agent_card_url": "https://shared-agent.example"})
     registry = NacosRegistry(config, agent_card(config), transport=httpx.MockTransport(handle))
     await registry.publish()
     await registry.publish()  # Existing immutable definition is reused, not republished.

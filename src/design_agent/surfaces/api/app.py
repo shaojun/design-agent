@@ -56,7 +56,7 @@ UPDATES = ("design_agent", "api_updates")
 THREAD_ID = re.compile(r"[A-Za-z0-9_.:-]{1,128}")
 MAX_ATTACHMENTS = 10
 MAX_ATTACHMENT_BYTES = 200 * 1024 * 1024
-MANAGEMENT_BEARER = HTTPBearer(auto_error=False)
+AGENT_BEARER = HTTPBearer(auto_error=False, scheme_name="AgentBearer")
 
 
 class MessageIn(BaseModel):
@@ -92,11 +92,13 @@ class ApiState:
 ANONYMOUS_A2A_CALLER = "a2a-anonymous"
 
 
-def _caller(request: Request) -> str:
+def _caller(
+    request: Request,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(AGENT_BEARER)],
+) -> str:
     state: ApiState = request.app.state.api
-    header = request.headers.get("authorization", "")
-    scheme, _, token = header.partition(" ")
-    if scheme.lower() == "bearer" and token:
+    if credentials:
+        token = credentials.credentials
         for known, caller in state.tokens.items():
             if hmac.compare_digest(known.encode(), token.encode()):
                 return caller
@@ -133,8 +135,8 @@ def create_app(
 ) -> FastAPI:
     settings = settings or Settings(_env_file=project_root / ".env")
     tokens = settings.access_token_callers_map()
-    if settings.nacos_url and not settings.a2a_url:
-        raise ValueError("Nacos registration requires DESIGN_AGENT_A2A_URL")
+    if settings.nacos_url and not settings.a2a_instance_url:
+        raise ValueError("Nacos registration requires DESIGN_AGENT_A2A_INSTANCE_URL")
     registry = None
 
     @asynccontextmanager
@@ -184,32 +186,14 @@ def create_app(
                 if runtime.binding.runner is not None:
                     runtime.binding.runner.stop_all()
 
-    app = FastAPI(title="Design Agent", lifespan=lifespan, docs_url=None, redoc_url=None)
-
-    def require_management_token(
-        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(MANAGEMENT_BEARER)],
-    ) -> None:
-        configured = settings.customizations_token
-        if (
-            configured is None
-            or credentials is None
-            or not hmac.compare_digest(
-                credentials.credentials.encode(), configured.get_secret_value().encode()
-            )
-        ):
-            raise HTTPException(
-                401,
-                "A customization management token is required",
-                headers={"WWW-Authenticate": "Bearer"},
-            )
+    app = FastAPI(title="Design Agent", lifespan=lifespan, redoc_url=None)
 
     customization = customization_router(project_root, settings)
-    management_auth = [Depends(require_management_token)]
-    app.include_router(customization, prefix="/api/customizations", dependencies=management_auth)
+    app.include_router(customization, prefix="/api/customizations")
     app.include_router(
         customization,
         prefix="/admin/customizations",
-        dependencies=management_auth if settings.customizations_token else [],
+        include_in_schema=False,
     )
 
     @app.get("/health")
@@ -236,7 +220,10 @@ def create_app(
             working=state.runtime.busy(),
         )
 
-    @app.post("/threads/{thread_id}/attachments")
+    @app.post(
+        "/threads/{thread_id}/attachments",
+        operation_id="attachThreadFiles",
+    )
     async def attach(
         thread_id: str,
         request: Request,
@@ -260,7 +247,11 @@ def create_app(
         state: ApiState = request.app.state.api
         return {"paths": await state.runtime.attach(thread_id, loaded)}
 
-    @app.get("/threads/{thread_id}/updates", response_model=Updates)
+    @app.get(
+        "/threads/{thread_id}/updates",
+        response_model=Updates,
+        operation_id="readThreadUpdates",
+    )
     async def updates(
         thread_id: str, request: Request, after: int = 0, caller: str = Depends(_caller)
     ) -> Updates:
@@ -272,11 +263,15 @@ def create_app(
         fresh = [str(i.value.get("text", "")) for i in items[after:]]
         return Updates(updates=fresh, cursor=len(items))
 
-    def file_caller(thread_id: str, request: Request) -> str:
+    def file_caller(
+        thread_id: str,
+        request: Request,
+        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(AGENT_BEARER)],
+    ) -> str:
         # Anonymous access covers A2A output files only, never ordinary HTTP threads.
         if settings.anonymous_a2a_access and thread_id.startswith("a2a-"):
             return ANONYMOUS_A2A_CALLER
-        return _caller(request)
+        return _caller(request, credentials)
 
     @app.get("/threads/{thread_id}/files/{name}")
     async def download(

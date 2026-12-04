@@ -7,6 +7,8 @@
 调用者通过 AgentCard 和 A2A 请求获取任务结果；进程内适配与 sidecar 适配对调用者透明。
 能否互通，取决于双方支持的协议版本、binding、鉴权和任务语义；仅提供同名 HTTP 路径不够。
 
+门户可以从运行端点推导同源的 [Web API 入口](instance-webapi.zh-CN.md)。
+
 ## 1. 两个独立议题与开发者职责
 
 接入分两阶段：**先让 harness 支持 A2A 协议，再让它接入 Nacos**。
@@ -155,7 +157,7 @@ class HarnessExecutor(AgentExecutor):
 ## 3. 议题 A：本仓库的 A2A 运行方式
 
 `design-agent serve` 同时提供 HTTP API 和 A2A，共用监听地址、runtime、sandbox 和文件交付。
-本地调试直接访问同一个端口；对外部署时可用 `DESIGN_AGENT_A2A_URL` 覆盖 Card 公布的 origin。
+本地调试直接访问同一个端口；对外部署时可用 `DESIGN_AGENT_A2A_INSTANCE_URL` 覆盖 Card 公布的 origin。
 
 | 地址 / 操作 | 行为 |
 | --- | --- |
@@ -169,7 +171,7 @@ class HarnessExecutor(AgentExecutor):
 
 请求要求 `A2A-Version: 1.0`。默认使用 `Authorization: Bearer <agent caller token>`。
 `DESIGN_AGENT_ACCESS_TOKEN_CALLERS` 为空时，服务仍可启动并返回健康状态和 Card，受保护的请求返回 401。
-如需匿名 A2A，同时设置 `DESIGN_AGENT_A2A_URL` 和 `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true`。
+如需匿名 A2A，同时设置 `DESIGN_AGENT_A2A_INSTANCE_URL` 和 `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true`。
 普通 HTTP API 使用同一套调用方 token。这些 token 独立于 Nacos 和模型供应商的凭证。升级旧配置时，
 将 `.env` / `.env.a2a` / 进程环境中的旧键 `DESIGN_AGENT_API_TOKENS` 改名为
 `DESIGN_AGENT_ACCESS_TOKEN_CALLERS`，保留原值；旧键不再读取。
@@ -200,11 +202,15 @@ class HarnessExecutor(AgentExecutor):
 DESIGN_AGENT_API_HOST=127.0.0.1
 DESIGN_AGENT_API_PORT=8080
 DESIGN_AGENT_ACCESS_TOKEN_CALLERS=<random-token-A>:application-A,<random-token-B>:application-B
-DESIGN_AGENT_A2A_URL=https://agent.example.com
+DESIGN_AGENT_A2A_INSTANCE_URL=https://agent.example.com
 DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=false
 DESIGN_AGENT_A2A_NAME=design-agent
 DESIGN_AGENT_A2A_VERSION=1.0.0
 ```
+
+注册到 Nacos 时，`DESIGN_AGENT_A2A_INSTANCE_URL` 用于登记当前进程的运行端点。
+可用 `DESIGN_AGENT_NACOS_AGENT_CARD_URL` 单独指定发布到 Nacos 的共享 Card 地址。
+旧变量名仍受支持，见[部署示例](instance-webapi.zh-CN.md#design-agent-部署示例)。
 
 按上面配置 origin 并设置 `DESIGN_AGENT_A2A_ALLOW_ANONYMOUS=true` 后，可省略调用方 token 映射。匿名访问适用于 A2A 与其结果文件，
 普通 `/threads` 消息、附件和更新接口仍要求 token。
@@ -260,7 +266,7 @@ curl -fsS http://127.0.0.1:8080/health
 curl -fsS https://agent.example.com/.well-known/agent-card.json
 ```
 
-`A2A_URL` 是外部 origin，`API_HOST/API_PORT` 是监听地址，可通过 nginx 映射。
+`A2A_INSTANCE_URL` 是外部 origin，`API_HOST/API_PORT` 是监听地址，可通过 nginx 映射。
 `/health` 的 `ok` 是 agent readiness；`nacos.registered` 单独表示最近一次注册/心跳是否成功。
 注册循环等本地 API 真正开始服务后再发布；网络中断时 agent 保持服务并退避重试，
 凭证错误时也不会停止已有设计任务。正常退出撤销自己的动态端点，不删除 Agent 定义。
@@ -350,7 +356,7 @@ agentName=my-agent
 runtimeVersion=1.0.0
 versionRange=[1.0.0]
 protocol=a2a
-endpoints=[{"uri":"https://agent.example.com/a2a","transport":"JSONRPC","priority":0,"weight":1.0,"metadata":{}}]
+endpoints=[{"uri":"https://agent.example.com/a2a","transport":"JSONRPC","priority":0,"weight":1.0}]
 ```
 
 `endpoints` 是 JSON 字符串，注册会替换该 publisher 的完整 batch，而非增量追加。
